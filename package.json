@@ -1,0 +1,11 @@
+{
+  "name": "vscode-browser-ai-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Local WebSocket bridge connecting VS Code sidebar chat to Gemini in Chrome/Edge",
+  "scripts": {
+    "install:vscode": "npm --prefix vscode-extension install",
+    "build:vscode": "npm --prefix vscode-extension run compile",
+    "watch:vscode": "npm --prefix vscode-extension run watch"
+  }
+}

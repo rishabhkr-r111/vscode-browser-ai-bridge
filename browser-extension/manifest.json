@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "VS Code Browser AI Bridge",
+  "version": "1.0.0",
+  "description": "Bridges a local VS Code WebSocket server to an open gemini.google.com tab.",
+  "permissions": [
+    "storage",
+    "tabs",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://gemini.google.com/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://gemini.google.com/*"
+      ],
+      "js": [
+        "selectors.js",
+        "content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "VS Code Browser AI Bridge",
+    "default_popup": "popup.html"
+  }
+}

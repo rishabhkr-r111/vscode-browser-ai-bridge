@@ -1,0 +1,145 @@
+{
+  "name": "vscode-browser-ai-bridge",
+  "displayName": "Browser AI Bridge",
+  "description": "Sidebar chat bridging VS Code to an open Gemini browser tab over local WebSockets.",
+  "version": "1.2.0",
+  "publisher": "local-dev",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "browserAiBridge",
+          "title": "Browser AI Bridge",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "browserAiBridge": [
+        {
+          "type": "webview",
+          "id": "browserAiBridge.chatView",
+          "name": "Browser AI Chat"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "browserAiBridge.sendSelection",
+        "title": "Send Selection to Browser AI"
+      },
+      {
+        "command": "browserAiBridge.attachWholeProject",
+        "title": "Browser AI Bridge: Attach Whole Project"
+      },
+      {
+        "command": "browserAiBridge.copyAuthToken",
+        "title": "Browser AI Bridge: Copy Auth Token"
+      },
+      {
+        "command": "browserAiBridge.restartServer",
+        "title": "Browser AI Bridge: Restart WebSocket Server"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "browserAiBridge.sendSelection",
+          "when": "editorHasSelection",
+          "group": "navigation@100"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Browser AI Bridge",
+      "properties": {
+        "browserAiBridge.host": {
+          "type": "string",
+          "default": "127.0.0.1",
+          "description": "Host interface for the local WebSocket server (keep 127.0.0.1 for local-only security)."
+        },
+        "browserAiBridge.port": {
+          "type": "number",
+          "default": 8765,
+          "description": "Port for the local WebSocket server."
+        },
+        "browserAiBridge.authToken": {
+          "type": "string",
+          "default": "",
+          "description": "Shared secret token required by the browser extension. Leave empty to auto-generate one on startup."
+        },
+        "browserAiBridge.maxProjectChars": {
+          "type": "number",
+          "default": 180000,
+          "description": "Maximum total characters packaged when attaching the whole project."
+        },
+        "browserAiBridge.maxFileSizeKb": {
+          "type": "number",
+          "default": 100,
+          "description": "Maximum individual file size (in KB) eligible for whole-project context or agent reads."
+        },
+        "browserAiBridge.maxAgentRounds": {
+          "type": "number",
+          "default": 6,
+          "description": "Maximum consecutive tool-call rounds Gemini can perform per user turn."
+        },
+        "browserAiBridge.autoApproveWrites": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically apply write_file, edit_file, and delete_file tool calls without asking (keep false to review diffs first)."
+        },
+        "browserAiBridge.excludePatterns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "node_modules",
+            ".git",
+            "dist",
+            "out",
+            "build",
+            ".next",
+            "coverage",
+            "__pycache__",
+            ".venv",
+            "venv",
+            "target",
+            "package-lock.json",
+            "yarn.lock",
+            "pnpm-lock.yaml",
+            ".env",
+            ".env.*",
+            "*.pem",
+            "*.key"
+          ],
+          "description": "Directory names, file names, or simple wildcard globs excluded from workspace scanning and agent access."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "vscode:prepublish": "npm run compile"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.0",
+    "@types/vscode": "^1.85.0",
+    "@types/ws": "^8.5.13",
+    "typescript": "^5.7.2"
+  }
+}

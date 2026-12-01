@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VS Code Browser AI Bridge</title>
+  <link rel="stylesheet" href="popup.css" />
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <h1>VS Code AI Bridge</h1>
+      <span id="statusBadge" class="badge disconnected">Disconnected</span>
+    </header>
+
+    <div id="statusDetails" class="status-details">Checking connection...</div>
+
+    <section class="section">
+      <label for="wsUrl">WebSocket URL</label>
+      <input id="wsUrl" type="text" placeholder="ws://127.0.0.1:8765" />
+
+      <label for="authToken">Shared Auth Token (from VS Code)</label>
+      <input id="authToken" type="password" placeholder="Paste token from VS Code..." />
+
+      <div class="row">
+        <button id="toggleTokenBtn" class="btn secondary" type="button">Show</button>
+        <button id="saveConnectBtn" class="btn primary" type="button">Save &amp; Connect</button>
+      </div>
+    </section>
+
+    <details class="section selectors-details">
+      <summary>DOM Selector Overrides (gemini.google.com)</summary>
+      <p class="hint">Leave blank to use built-in defaults. Accepts comma-separated CSS selectors.</p>
+
+      <label for="selPromptInput">Prompt Input</label>
+      <textarea id="selPromptInput" rows="2"></textarea>
+
+      <label for="selSendButton">Send Button</label>
+      <textarea id="selSendButton" rows="2"></textarea>
+
+      <label for="selResponseContainer">Response Container</label>
+      <textarea id="selResponseContainer" rows="2"></textarea>
+
+      <label for="selResponseItem">Response Item</label>
+      <textarea id="selResponseItem" rows="2"></textarea>
+
+      <label for="selStopButton">Stop / Streaming Indicator</label>
+      <textarea id="selStopButton" rows="2"></textarea>
+
+      <div class="row">
+        <button id="resetSelectorsBtn" class="btn secondary" type="button">Reset Defaults</button>
+        <button id="saveSelectorsBtn" class="btn primary" type="button">Save Selectors</button>
+      </div>
+    </details>
+
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <script src="selectors.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
