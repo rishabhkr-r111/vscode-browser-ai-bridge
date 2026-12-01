@@ -383,6 +383,31 @@
     }
   }
 
+  function hasUnclosedToolJson(text) {
+    if (!text || !text.includes('bridge_tool_call')) return false;
+    const start = text.indexOf('{');
+    if (start === -1) return false;
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < text.length; i++) {
+      const ch = text[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (ch === '\\') escaped = true;
+        else if (ch === '"') inString = false;
+        continue;
+      }
+      if (ch === '"') inString = true;
+      else if (ch === '{') depth++;
+      else if (ch === '}') {
+        depth--;
+        if (depth === 0) return false;
+      }
+    }
+    return depth > 0;
+  }
+
   function observeResponseStream(promptId, selectors, previousCount) {
     cleanupStreamingHooks();
 
@@ -408,6 +433,11 @@
       });
     };
 
+    const getSettleDelay = () => {
+      if (hasUnclosedToolJson(latestText)) return 5000;
+      return sawStopButton ? 650 : 2600;
+    };
+
     const scheduleFinalize = (delayMs) => {
       if (activeSettleTimer || finished) return;
       activeSettleTimer = setTimeout(() => {
@@ -426,7 +456,7 @@
 
         if (finalText && finalText !== latestText) {
           latestText = finalText;
-          scheduleFinalize(sawStopButton ? 500 : 1200);
+          scheduleFinalize(getSettleDelay());
           return;
         }
 
@@ -477,14 +507,13 @@
         return;
       }
 
-      // Only reset the settle timer when new response text actually arrived
       if (contentChanged && activeSettleTimer) {
         clearTimeout(activeSettleTimer);
         activeSettleTimer = null;
       }
 
       if (latestText) {
-        scheduleFinalize(sawStopButton ? 500 : 1500);
+        scheduleFinalize(getSettleDelay());
       }
     };
 

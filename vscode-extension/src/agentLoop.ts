@@ -1,6 +1,11 @@
 import { AgentToolCall, AgentToolRequest, AgentToolResult } from './types';
 import { WorkspaceContext } from './workspaceContext';
 
+export type ToolParseResult =
+  | { status: 'none' }
+  | { status: 'ok'; toolCall: AgentToolCall }
+  | { status: 'error'; error: string };
+
 export class AgentLoop {
   constructor(private readonly workspaceContext: WorkspaceContext) {}
 
@@ -43,9 +48,10 @@ export class AgentLoop {
         '  ]',
         '}',
         '```',
-        'Rules:',
-        '- Always read an existing file before editing it. Prefer `edit_file` for targeted edits and `write_file` for new files or full rewrites.',
-        '- Keep up to 6 requests per batch. All file writes/edits/deletes are reviewed by the user in VS Code before applying.',
+        'Critical formatting rules:',
+        '- Always read an existing file before editing it. Prefer `edit_file` for targeted changes and `write_file` for new files or full rewrites.',
+        '- For large file rewrites (>150 lines), emit ONLY ONE `write_file` or `edit_file` per tool call round so output is never truncated.',
+        '- IMPORTANT: Inside JSON string values (`content`, `search`, `replace`), ALWAYS escape backtick characters as `\\u0060` (never write literal triple backticks inside a JSON string, or the web UI code block will break).',
         '- Once all needed reads/writes are complete, reply normally (without a `bridge_tool_call` block) summarizing what you changed.',
       ].join('\n')
     );
@@ -53,22 +59,30 @@ export class AgentLoop {
     return sections.join('\n\n');
   }
 
-  public parseToolCall(markdown: string): AgentToolCall | null {
+  public parseToolCall(markdown: string): ToolParseResult {
     if (!markdown || !markdown.includes('bridge_tool_call')) {
-      return null;
+      return { status: 'none' };
     }
 
-    const fenceRegex = /```[a-zA-Z0-9_-]*\s*\n([\s\S]*?)```/gi;
+    let lastJsonError: string | null = null;
+
+    // 1. Match code fences with 3 or more backticks (using backreference \1)
+    const fenceRegex = /(`{3,})[a-zA-Z0-9_+-]*\s*\n([\s\S]*?)\1/gi;
     let match: RegExpExecArray | null;
 
     while ((match = fenceRegex.exec(markdown)) !== null) {
-      const parsed = this.tryParseToolPayload(match[1].trim());
-      if (parsed) {
-        return parsed;
+      const candidate = match[2].trim();
+      if (!candidate.includes('bridge_tool_call')) {
+        continue;
       }
+      const attempt = this.tryParseToolPayload(candidate);
+      if (attempt.ok) {
+        return { status: 'ok', toolCall: attempt.toolCall };
+      }
+      lastJsonError = attempt.error;
     }
 
-    // Fallback: scan balanced JSON objects starting at each '{'
+    // 2. Fallback: scan balanced JSON objects starting at each '{'
     for (let i = 0; i < markdown.length; i++) {
       if (markdown[i] !== '{') continue;
       let depth = 0;
@@ -97,10 +111,11 @@ export class AgentLoop {
           if (depth === 0) {
             const candidate = markdown.slice(i, j + 1);
             if (candidate.includes('bridge_tool_call')) {
-              const parsed = this.tryParseToolPayload(candidate);
-              if (parsed) {
-                return parsed;
+              const attempt = this.tryParseToolPayload(candidate);
+              if (attempt.ok) {
+                return { status: 'ok', toolCall: attempt.toolCall };
               }
+              lastJsonError = attempt.error;
             }
             break;
           }
@@ -108,7 +123,12 @@ export class AgentLoop {
       }
     }
 
-    return null;
+    return {
+      status: 'error',
+      error:
+        lastJsonError ||
+        'Tool call JSON appears truncated or broken (likely due to unescaped triple backticks or oversized multi-file payload).',
+    };
   }
 
   public async executeToolCall(toolCall: AgentToolCall): Promise<AgentToolResult[]> {
@@ -258,13 +278,23 @@ export class AgentLoop {
     const remaining = maxRounds - round;
     const footer =
       remaining > 0
-        ? `Continue with your final summary, or emit another \`bridge_tool_call\` block if more reads/edits are needed (${remaining} round(s) remaining).`
+        ? `Continue with your final summary, or emit another \`bridge_tool_call\` block if more reads/edits are needed (${remaining} round(s) remaining). Remember: 1 large file per round and escape backticks as \`\\u0060\`.`
         : 'You have reached the maximum tool rounds for this turn. Provide your final summary now.';
 
     return [
       `### Workspace Tool Results (Round ${round}/${maxRounds})`,
       ...results.map((r) => r.output),
       footer,
+    ].join('\n\n');
+  }
+
+  public formatParseErrorRecovery(error: string, round: number, maxRounds: number): string {
+    return [
+      `### Workspace Tool Parse Error (Round ${round}/${maxRounds})`,
+      `Your previous \`bridge_tool_call\` JSON could not be parsed: ${error}`,
+      'Please retry with valid JSON:',
+      '1. Send ONLY ONE file modification (`edit_file` or `write_file`) per tool call so it does not truncate.',
+      '2. Escape EVERY backtick inside JSON strings as `\\u0060` (never include raw triple backticks inside JSON strings).',
     ].join('\n\n');
   }
 
@@ -282,19 +312,21 @@ export class AgentLoop {
     }
     if (req.action === 'write_file') {
       const chars = (req.content || '').length;
-      return `Write/Create: ${req.path || '(missing path)'} (${chars} chars)`;
+      return `Write: ${req.path || '(missing path)'} (${chars} chars)`;
     }
     if (req.action === 'edit_file') {
-      return `Edit patch: ${req.path || '(missing path)'}`;
+      return `Edit: ${req.path || '(missing path)'}`;
     }
-    return `Delete (trash): ${req.path || '(missing path)'}`;
+    return `Delete: ${req.path || '(missing path)'}`;
   }
 
-  private tryParseToolPayload(rawJson: string): AgentToolCall | null {
+  private tryParseToolPayload(
+    rawJson: string
+  ): { ok: true; toolCall: AgentToolCall } | { ok: false; error: string } {
     try {
       const obj = JSON.parse(rawJson);
       if (!obj || obj.bridge_tool_call !== true || !Array.isArray(obj.requests)) {
-        return null;
+        return { ok: false, error: 'Missing "bridge_tool_call": true or "requests" array.' };
       }
 
       const validRequests: AgentToolRequest[] = [];
@@ -351,9 +383,13 @@ export class AgentLoop {
         }
       }
 
-      return validRequests.length > 0 ? { requests: validRequests } : null;
-    } catch {
-      return null;
+      if (validRequests.length === 0) {
+        return { ok: false, error: 'No valid tool requests found in "requests" array.' };
+      }
+      return { ok: true, toolCall: { requests: validRequests } };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return { ok: false, error: `Invalid JSON (${msg})` };
     }
   }
 }

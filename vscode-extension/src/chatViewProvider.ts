@@ -53,6 +53,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
   private agentMode: AgentMode = 'auto';
   private sentProjectTreeInSession = false;
   private activeTurnAgentRounds = 0;
+  private activeTurnParseRetries = 0;
   private readonly pendingApprovals = new Map<string, PendingApproval>();
   private readonly disposables: vscode.Disposable[] = [];
 
@@ -199,7 +200,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       case 'copyCode':
         if (typeof msg.code === 'string') {
           await vscode.env.clipboard.writeText(msg.code);
-          vscode.window.setStatusBarMessage('Copied code block to clipboard', 2000);
+          vscode.window.setStatusBarMessage('Copied to clipboard', 2000);
         }
         break;
 
@@ -219,6 +220,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
         this.attachments = [];
         this.sentProjectTreeInSession = false;
         this.activeTurnAgentRounds = 0;
+        this.activeTurnParseRetries = 0;
         this.pendingApprovals.clear();
         this.syncAttachmentsToWebview();
         break;
@@ -256,7 +258,6 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       status: 'denied',
     });
 
-    // Inform Gemini that the user declined the proposed tool batch
     const deniedSummary = pending.toolCall.requests
       .map((r) => `- Denied: ${this.agentLoop.describeRequest(r)}`)
       .join('\n');
@@ -316,7 +317,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       this.addOrReplaceAttachment({
         id: `activeFile:${relPath}`,
         kind: 'activeFile',
-        label: `File: ${path.basename(relPath)}`,
+        label: path.basename(relPath),
         files: [file],
         charCount: content.length,
       });
@@ -381,7 +382,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       this.addOrReplaceAttachment({
         id: 'projectTree',
         kind: 'projectTree',
-        label: `Project Tree (${fileCount} files)`,
+        label: `Tree (${fileCount} files)`,
         files: [
           {
             path: 'PROJECT_TREE.txt',
@@ -406,7 +407,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
 
       const sourceCount = Math.max(0, result.files.length - 1);
       const label = result.truncated
-        ? `Whole Project (${sourceCount} files, budget capped)`
+        ? `Whole Project (${sourceCount} files, capped)`
         : `Whole Project (${sourceCount} files)`;
 
       this.addOrReplaceAttachment({
@@ -434,7 +435,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       const charCount = picked.reduce((sum, f) => sum + f.content.length, 0);
       const label =
         picked.length === 1
-          ? `File: ${path.basename(picked[0].path)}`
+          ? path.basename(picked[0].path)
           : `Picked Files (${picked.length})`;
 
       this.addOrReplaceAttachment({
@@ -515,6 +516,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
     }
 
     this.activeTurnAgentRounds = 0;
+    this.activeTurnParseRetries = 0;
 
     const contextFiles = this.attachments.flatMap((a) => a.files);
     const hasWholeOrTree = this.attachments.some(
@@ -549,10 +551,6 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
     }
 
     const summaryTags = this.attachments.map((a) => a.label);
-    if (this.agentMode !== 'off' && this.workspaceContext.getWorkspaceRoot()) {
-      summaryTags.push(this.agentMode === 'auto' ? 'Agent: Auto-Read / Ask-Write' : 'Agent: Ask First');
-    }
-
     this.postToWebview({
       type: 'promptDispatched',
       id,
@@ -576,24 +574,67 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       return;
     }
 
-    const toolCall = this.agentLoop.parseToolCall(done.text);
-    if (!toolCall) {
+    const parseResult = this.agentLoop.parseToolCall(done.text);
+    if (parseResult.status === 'none') {
       return;
     }
 
     const { maxAgentRounds, autoApproveWrites } = this.workspaceContext.getConfig();
-    if (this.activeTurnAgentRounds >= maxAgentRounds) {
+
+    if (parseResult.status === 'error') {
+      if (this.activeTurnParseRetries < 2 && this.activeTurnAgentRounds < maxAgentRounds) {
+        this.activeTurnParseRetries += 1;
+        this.activeTurnAgentRounds += 1;
+        const recoveryText = this.agentLoop.formatParseErrorRecovery(
+          parseResult.error,
+          this.activeTurnAgentRounds,
+          maxAgentRounds
+        );
+        const retryId = crypto.randomUUID();
+        if (
+          this.bridgeServer.sendPrompt({
+            type: 'prompt',
+            id: retryId,
+            text: recoveryText,
+            contextFiles: [],
+          })
+        ) {
+          this.postToWebview({
+            type: 'toolActivityDispatched',
+            id: retryId,
+            round: this.activeTurnAgentRounds,
+            maxRounds: maxAgentRounds,
+            summaries: [
+              {
+                ok: false,
+                text: `Tool JSON failed to parse (${parseResult.error}). Asked Gemini to retry 1 file at a time.`,
+              },
+            ],
+          });
+          return;
+        }
+      }
+
       this.postToWebview({
         type: 'error',
-        message: `Agent tool limit reached (${maxAgentRounds} rounds).`,
+        message: `Could not parse Gemini's file-edit JSON: ${parseResult.error}`,
       });
       return;
     }
 
+    this.activeTurnParseRetries = 0;
+
+    if (this.activeTurnAgentRounds >= maxAgentRounds) {
+      this.postToWebview({
+        type: 'error',
+        message: `Agent tool limit reached (${maxAgentRounds} rounds). Raise "browserAiBridge.maxAgentRounds" in Settings if needed.`,
+      });
+      return;
+    }
+
+    const toolCall = parseResult.toolCall;
     const nextRound = this.activeTurnAgentRounds + 1;
     const hasWrites = this.agentLoop.hasMutatingRequests(toolCall);
-
-    // Always ask before mutating local files unless autoApproveWrites is explicitly enabled
     const requiresApproval = this.agentMode === 'ask' || (hasWrites && !autoApproveWrites);
 
     if (requiresApproval) {
@@ -743,59 +784,135 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
 <body>
   <div class="app">
     <header class="header">
-      <div class="status-group">
+      <div id="statusPill" class="status-group" title="Waiting for browser extension...">
         <span id="statusDot" class="status-dot disconnected"></span>
         <div class="status-text-wrap">
           <span id="statusLabel" class="status-label">Disconnected</span>
-          <span id="statusSub" class="status-sub">Waiting for browser extension...</span>
+          <span id="statusSub" class="status-sub">Waiting for browser...</span>
         </div>
       </div>
       <div class="header-actions">
-        <button id="copyTokenBtn" class="icon-btn" title="Copy WebSocket Auth Token">Token</button>
-        <button id="clearChatBtn" class="icon-btn" title="Clear Chat History">Clear</button>
+        <button id="copyTokenBtn" class="header-icon-btn" title="Copy WebSocket Auth Token" aria-label="Copy Auth Token">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="5.5" cy="8" r="2.6" />
+            <path d="M8.1 8H14M11.8 8v2.2M14 8v1.8" />
+          </svg>
+        </button>
+        <button id="clearChatBtn" class="header-icon-btn" title="New Chat" aria-label="New Chat">
+          <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+            <path d="M8 3.2v9.6M3.2 8h9.6" />
+          </svg>
+        </button>
       </div>
     </header>
 
-    <div id="errorBanner" class="error-banner hidden"></div>
-
-    <main id="chatMessages" class="chat-messages">
-      <div class="empty-state">
-        <p><strong>Browser AI Bridge</strong></p>
-        <p>Gemini can read, search, create, edit, and delete files in your project. File edits pause for <strong>Diff preview &amp; approval</strong> before touching disk.</p>
+    <div id="errorBanner" class="error-banner hidden" role="alert">
+      <div class="error-banner-inner">
+        <svg class="icon error-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="8" cy="8" r="6" />
+          <path d="M8 5v3.4M8 11h.01" />
+        </svg>
+        <span id="errorText" class="error-text"></span>
       </div>
-    </main>
+      <button id="dismissErrorBtn" class="error-dismiss-btn" title="Dismiss" aria-label="Dismiss error">
+        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+          <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" />
+        </svg>
+      </button>
+    </div>
 
-    <footer class="composer">
-      <div class="composer-top-bar">
-        <label class="agent-select-wrap" title="Control workspace read/write tools">
-          <span>Agent:</span>
-          <select id="agentModeSelect" class="agent-select">
-            <option value="auto" selected>Auto-Read / Ask-Write</option>
-            <option value="ask">Ask Everything</option>
-            <option value="off">Off</option>
-          </select>
-        </label>
-        <span id="contextBudget" class="context-budget hidden"></span>
+    <div class="chat-viewport">
+      <main id="chatMessages" class="chat-messages"></main>
+      <button id="scrollBottomBtn" class="scroll-bottom-btn hidden" title="Scroll to bottom" aria-label="Scroll to bottom">
+        <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 6.2L8 10.2l4-4" />
+        </svg>
+      </button>
+    </div>
+
+    <footer class="composer-area">
+      <div id="contextMenu" class="context-popover hidden" role="menu" aria-label="Attach context">
+        <div class="context-popover-header">Attach Context</div>
+        <button class="context-menu-item" data-attach="selection" role="menuitem">
+          <span class="menu-item-title">Selection</span>
+          <span class="menu-item-desc">Highlighted editor lines</span>
+        </button>
+        <button class="context-menu-item" data-attach="activeFile" role="menuitem">
+          <span class="menu-item-title">Active File</span>
+          <span class="menu-item-desc">Current open editor file</span>
+        </button>
+        <button class="context-menu-item" data-attach="openEditors" role="menuitem">
+          <span class="menu-item-title">Open Editors</span>
+          <span class="menu-item-desc">All open editor tabs</span>
+        </button>
+        <button class="context-menu-item" data-attach="pickFiles" role="menuitem">
+          <span class="menu-item-title">Pick Files...</span>
+          <span class="menu-item-desc">Multi-select workspace files</span>
+        </button>
+        <div class="context-popover-divider"></div>
+        <button class="context-menu-item" data-attach="projectTree" role="menuitem">
+          <span class="menu-item-title">Project Tree</span>
+          <span class="menu-item-desc">Directory layout overview</span>
+        </button>
+        <button class="context-menu-item accent" data-attach="wholeProject" role="menuitem">
+          <span class="menu-item-title">Whole Project</span>
+          <span class="menu-item-desc">All eligible workspace files</span>
+        </button>
       </div>
 
-      <div class="context-toolbar">
-        <button class="chip-btn" data-attach="selection" title="Attach current editor selection">+ Selection</button>
-        <button class="chip-btn" data-attach="activeFile" title="Attach entire active file">+ Active File</button>
-        <button class="chip-btn" data-attach="openEditors" title="Attach all open editor tabs">+ Open Editors</button>
-        <button class="chip-btn" data-attach="pickFiles" title="Multi-select workspace files">+ Pick Files</button>
-        <button class="chip-btn" data-attach="projectTree" title="Attach workspace directory tree">+ Tree</button>
-        <button class="chip-btn accent" data-attach="wholeProject" title="Attach all non-ignored project files">+ Whole Project</button>
-      </div>
+      <div class="composer-box">
+        <div id="attachmentsList" class="attachments-list hidden"></div>
 
-      <div id="attachmentsList" class="attachments-list"></div>
-
-      <div class="input-row">
         <textarea
           id="promptInput"
-          rows="3"
-          placeholder="Ask Gemini to inspect or edit your codebase... (Ctrl+Enter / Cmd+Enter)"
+          rows="1"
+          placeholder="Ask Gemini to inspect or edit your codebase..."
+          aria-label="Prompt input"
         ></textarea>
-        <button id="sendBtn" class="send-btn" title="Send (Ctrl+Enter)">Send</button>
+
+        <div class="composer-footer">
+          <div class="composer-footer-left">
+            <button
+              id="attachMenuBtn"
+              class="composer-pill-btn"
+              title="Attach workspace context"
+              aria-haspopup="true"
+              aria-expanded="false"
+            >
+              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12.2 7.2L7.3 12.1a3 3 0 0 1-4.2-4.2l5.6-5.6a2 2 0 0 1 2.8 2.8L6 10.6a1 1 0 0 1-1.4-1.4l4.8-4.8" />
+              </svg>
+              <span>Context</span>
+            </button>
+
+            <label class="mode-select-pill" title="Workspace agent permissions">
+              <select id="agentModeSelect" class="agent-select" aria-label="Agent Mode">
+                <option value="auto" selected>Auto-Read</option>
+                <option value="ask">Ask All</option>
+                <option value="off">Chat Only</option>
+              </select>
+              <svg class="icon chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4.5 6.5L8 10l3.5-3.5" />
+              </svg>
+            </label>
+
+            <span id="contextBudget" class="context-budget hidden"></span>
+          </div>
+
+          <div class="composer-footer-right">
+            <button
+              id="sendBtn"
+              class="send-icon-btn"
+              title="Send (Enter · Shift+Enter for newline)"
+              aria-label="Send prompt"
+              disabled
+            >
+              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M8 12.5V3.5M4 7.5L8 3.5l4 4" />
+              </svg>
+            </button>
+          </div>
+        </div>
       </div>
     </footer>
   </div>

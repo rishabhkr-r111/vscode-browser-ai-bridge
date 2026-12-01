@@ -1,11 +1,15 @@
 (function () {
   const vscode = acquireVsCodeApi();
 
+  const statusPill = document.getElementById('statusPill');
   const statusDot = document.getElementById('statusDot');
   const statusLabel = document.getElementById('statusLabel');
   const statusSub = document.getElementById('statusSub');
   const errorBanner = document.getElementById('errorBanner');
+  const errorText = document.getElementById('errorText');
+  const dismissErrorBtn = document.getElementById('dismissErrorBtn');
   const chatMessages = document.getElementById('chatMessages');
+  const scrollBottomBtn = document.getElementById('scrollBottomBtn');
   const attachmentsList = document.getElementById('attachmentsList');
   const contextBudget = document.getElementById('contextBudget');
   const agentModeSelect = document.getElementById('agentModeSelect');
@@ -13,19 +17,41 @@
   const sendBtn = document.getElementById('sendBtn');
   const copyTokenBtn = document.getElementById('copyTokenBtn');
   const clearChatBtn = document.getElementById('clearChatBtn');
+  const attachMenuBtn = document.getElementById('attachMenuBtn');
+  const contextMenu = document.getElementById('contextMenu');
 
   const assistantBubbles = new Map();
   const approvalCards = new Map();
   const codeBlockRegistry = new Map();
   let codeBlockSeq = 0;
+  let attachmentCount = 0;
+
+  function renderEmptyState() {
+    chatMessages.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-logo">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+            <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" />
+          </svg>
+        </div>
+        <h2 class="empty-title">Browser AI Bridge</h2>
+        <p class="empty-subtitle">Inspect, search, and edit your workspace with Gemini. File edits pause for diff preview.</p>
+        <div class="quick-prompts">
+          <button class="quick-prompt-btn" data-quick-attach="activeFile" data-quick-prompt="Explain what this file does and suggest improvements.">Explain active file</button>
+          <button class="quick-prompt-btn" data-quick-attach="selection" data-quick-prompt="Review this selection for bugs and edge cases.">Review selected code</button>
+          <button class="quick-prompt-btn" data-quick-prompt="Explore this project and summarize its architecture.">Map project architecture</button>
+        </div>
+      </div>
+    `;
+  }
 
   function showError(msg) {
     if (!msg) {
       errorBanner.classList.add('hidden');
-      errorBanner.textContent = '';
+      errorText.textContent = '';
       return;
     }
-    errorBanner.textContent = msg;
+    errorText.textContent = msg;
     errorBanner.classList.remove('hidden');
   }
 
@@ -37,7 +63,7 @@
   }
 
   function escapeHtml(str) {
-    return str
+    return String(str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
@@ -47,10 +73,33 @@
 
   function formatCharCount(n) {
     if (!n || n <= 0) return '';
-    if (n >= 1000) {
-      return `~${(n / 1000).toFixed(1)}k chars`;
-    }
-    return `${n} chars`;
+    return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : `${n}`;
+  }
+
+  function updateSendButtonState() {
+    sendBtn.disabled = !(promptInput.value.trim().length > 0 || attachmentCount > 0);
+  }
+
+  function autoResizeTextarea() {
+    promptInput.style.height = 'auto';
+    const next = Math.min(promptInput.scrollHeight, 170);
+    promptInput.style.height = `${Math.max(next, 24)}px`;
+  }
+
+  function setContextMenuOpen(open) {
+    contextMenu.classList.toggle('hidden', !open);
+    attachMenuBtn.classList.toggle('is-active', open);
+    attachMenuBtn.setAttribute('aria-expanded', String(open));
+  }
+
+  function updateScrollButton() {
+    const dist = chatMessages.scrollHeight - chatMessages.scrollTop - chatMessages.clientHeight;
+    scrollBottomBtn.classList.toggle('hidden', dist < 140);
+  }
+
+  function scrollToBottom() {
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+    scrollBottomBtn.classList.add('hidden');
   }
 
   function highlightCode(rawCode, lang) {
@@ -109,10 +158,11 @@
 
   function renderMarkdown(markdownText) {
     if (!markdownText) {
-      return '<p><em>Waiting for response...</em></p>';
+      return '<p><em>Thinking...</em></p>';
     }
 
-    const fenceRegex = /```([a-zA-Z0-9_+-]*)\n([\s\S]*?)```/g;
+    // Match 3 or more backticks using backreference \1 so 4-backtick fences work cleanly
+    const fenceRegex = /(`{3,})([a-zA-Z0-9_+-]*)\n([\s\S]*?)\1/g;
     const segments = [];
     let lastIdx = 0;
     let match;
@@ -123,8 +173,8 @@
       }
       segments.push({
         type: 'code',
-        lang: match[1] || 'text',
-        content: match[2].replace(/\n$/, ''),
+        lang: match[2] || 'text',
+        content: match[3].replace(/\n$/, ''),
       });
       lastIdx = fenceRegex.lastIndex;
     }
@@ -145,8 +195,8 @@
                 <span class="code-lang">${escapeHtml(seg.lang)}</span>
                 <div class="code-actions">
                   <button class="code-action-btn" data-action="copy" data-block-id="${blockId}">Copy</button>
-                  <button class="code-action-btn" data-action="insert" data-block-id="${blockId}">Insert at Cursor</button>
-                  <button class="code-action-btn" data-action="diff" data-block-id="${blockId}">Preview Diff</button>
+                  <button class="code-action-btn" data-action="insert" data-block-id="${blockId}">Insert</button>
+                  <button class="code-action-btn" data-action="diff" data-block-id="${blockId}">Diff</button>
                 </div>
               </div>
               <pre><code>${highlighted}</code></pre>
@@ -160,20 +210,21 @@
         let inOl = false;
 
         const closeLists = () => {
-          if (inUl) {
-            out.push('</ul>');
-            inUl = false;
-          }
-          if (inOl) {
-            out.push('</ol>');
-            inOl = false;
-          }
+          if (inUl) { out.push('</ul>'); inUl = false; }
+          if (inOl) { out.push('</ol>'); inOl = false; }
         };
 
         for (const rawLine of lines) {
           const line = rawLine.trimEnd();
           if (!line.trim()) {
             closeLists();
+            continue;
+          }
+
+          const bqMatch = line.match(/^>\s?(.*)$/);
+          if (bqMatch) {
+            closeLists();
+            out.push(`<blockquote>${renderInlineMarkdown(bqMatch[1])}</blockquote>`);
             continue;
           }
 
@@ -187,28 +238,16 @@
 
           const ulMatch = line.match(/^\s*[-*]\s+(.*)$/);
           if (ulMatch) {
-            if (inOl) {
-              out.push('</ol>');
-              inOl = false;
-            }
-            if (!inUl) {
-              out.push('<ul>');
-              inUl = true;
-            }
+            if (inOl) { out.push('</ol>'); inOl = false; }
+            if (!inUl) { out.push('<ul>'); inUl = true; }
             out.push(`<li>${renderInlineMarkdown(ulMatch[1])}</li>`);
             continue;
           }
 
           const olMatch = line.match(/^\s*\d+\.\s+(.*)$/);
           if (olMatch) {
-            if (inUl) {
-              out.push('</ul>');
-              inUl = false;
-            }
-            if (!inOl) {
-              out.push('<ol>');
-              inOl = true;
-            }
+            if (inUl) { out.push('</ul>'); inUl = false; }
+            if (!inOl) { out.push('<ol>'); inOl = true; }
             out.push(`<li>${renderInlineMarkdown(olMatch[1])}</li>`);
             continue;
           }
@@ -228,14 +267,14 @@
     assistantEl.className = 'message assistant';
     assistantEl.innerHTML = `
       <div class="message-meta">
-        <span>Gemini (Browser)</span>
+        <span class="message-author">Gemini</span>
         <span class="streaming-badge">Streaming...</span>
       </div>
       <div class="message-body"><p><em>${escapeHtml(initialText)}</em></p></div>
     `;
     chatMessages.appendChild(assistantEl);
     assistantBubbles.set(id, assistantEl);
-    chatMessages.scrollTop = chatMessages.scrollHeight;
+    scrollToBottom();
   }
 
   function appendUserAndAssistantBubbles(id, displayText, contextSummary) {
@@ -252,12 +291,11 @@
         : '';
 
     userEl.innerHTML = `
-      <div class="message-meta"><span>You</span></div>
       ${tagsHtml}
       <div class="message-body"><p>${escapeHtml(displayText).replace(/\n/g, '<br />')}</p></div>
     `;
     chatMessages.appendChild(userEl);
-    appendAssistantBubble(id, 'Sending prompt to browser tab...');
+    appendAssistantBubble(id, 'Sending prompt to Gemini...');
   }
 
   function appendToolActivity(id, round, maxRounds, summaries) {
@@ -274,13 +312,14 @@
       .join('');
 
     card.innerHTML = `
-      <div class="message-meta">
-        <span>Workspace Agent Actions (Round ${round}/${maxRounds})</span>
-      </div>
+      <button class="tool-card-toggle" type="button">
+        <span>Agent Actions · Round ${round}/${maxRounds} (${summaries.length})</span>
+        <span>▾</span>
+      </button>
       <ul class="tool-list">${listHtml}</ul>
     `;
     chatMessages.appendChild(card);
-    appendAssistantBubble(id, 'Sent tool results back to Gemini, waiting for reply...');
+    appendAssistantBubble(id, 'Sent results back to Gemini...');
   }
 
   function appendApprovalCard(approvalId, round, maxRounds, hasWrites, items) {
@@ -300,23 +339,21 @@
       .join('');
 
     const title = hasWrites
-      ? `Gemini wants to modify files (Round ${round}/${maxRounds})`
-      : `Gemini requested workspace read (Round ${round}/${maxRounds})`;
-    const approveLabel = hasWrites ? 'Approve & Apply Changes' : 'Approve & Send Files';
+      ? `Review proposed file changes (Round ${round}/${maxRounds})`
+      : `Approve workspace read (Round ${round}/${maxRounds})`;
+    const approveLabel = hasWrites ? 'Approve & Apply' : 'Approve & Send';
 
     card.innerHTML = `
-      <div class="message-meta">
-        <span>${escapeHtml(title)}</span>
-      </div>
+      <div class="message-meta"><span class="message-author">${escapeHtml(title)}</span></div>
       <ul class="tool-list">${itemsHtml}</ul>
       <div class="approval-actions">
-        <button class="send-btn" data-approve-id="${escapeHtml(approvalId)}">${approveLabel}</button>
-        <button class="icon-btn" data-deny-id="${escapeHtml(approvalId)}">Deny</button>
+        <button class="btn-primary" data-approve-id="${escapeHtml(approvalId)}">${approveLabel}</button>
+        <button class="btn-ghost" data-deny-id="${escapeHtml(approvalId)}">Deny</button>
       </div>
     `;
     chatMessages.appendChild(card);
     approvalCards.set(approvalId, card);
-    chatMessages.scrollTop = chatMessages.scrollHeight;
+    scrollToBottom();
   }
 
   function resolveApprovalCard(approvalId, status) {
@@ -355,16 +392,21 @@
     }
 
     if (isNearBottom) {
-      chatMessages.scrollTop = chatMessages.scrollHeight;
+      scrollToBottom();
+    } else {
+      updateScrollButton();
     }
   }
 
   function renderAttachments(attachments, totalChars) {
+    attachmentCount = attachments.length;
     attachmentsList.innerHTML = '';
+    attachmentsList.classList.toggle('hidden', attachmentCount === 0);
+
     for (const att of attachments) {
       const chip = document.createElement('span');
       chip.className = 'attachment-chip';
-      const sizeStr = att.charCount ? ` (${formatCharCount(att.charCount)})` : '';
+      const sizeStr = att.charCount ? ` · ${formatCharCount(att.charCount)}` : '';
       chip.innerHTML = `
         <span>${escapeHtml(att.label)}${escapeHtml(sizeStr)}</span>
         <button class="attachment-remove" data-remove-id="${escapeHtml(att.id)}" title="Remove">×</button>
@@ -373,27 +415,32 @@
     }
 
     if (totalChars > 0) {
-      contextBudget.textContent = `Attached: ${formatCharCount(totalChars)}`;
+      contextBudget.textContent = `${formatCharCount(totalChars)} chars`;
       contextBudget.classList.remove('hidden');
     } else {
       contextBudget.textContent = '';
       contextBudget.classList.add('hidden');
     }
+
+    updateSendButtonState();
   }
 
   function updateBridgeState(state) {
     if (state.clientConnected && state.activeTabUrl) {
       statusDot.className = 'status-dot connected';
       statusLabel.textContent = 'Connected';
-      statusSub.textContent = state.activeTabUrl;
+      statusSub.textContent = 'gemini.google.com';
+      statusPill.title = state.activeTabUrl;
     } else if (state.clientConnected) {
       statusDot.className = 'status-dot partial';
-      statusLabel.textContent = 'Extension Connected';
-      statusSub.textContent = 'Open gemini.google.com in Chrome/Edge';
+      statusLabel.textContent = 'Extension Ready';
+      statusSub.textContent = 'Open gemini.google.com';
+      statusPill.title = 'Open gemini.google.com in Chrome/Edge';
     } else {
       statusDot.className = 'status-dot disconnected';
       statusLabel.textContent = 'Disconnected';
-      statusSub.textContent = `Listening on ${state.wsUrl}`;
+      statusSub.textContent = state.wsUrl;
+      statusPill.title = `Listening on ${state.wsUrl}`;
     }
 
     showError(state.error || '');
@@ -401,51 +448,69 @@
 
   function submitPrompt() {
     const text = promptInput.value;
-    if (!text.trim() && attachmentsList.children.length === 0) {
+    if (!text.trim() && attachmentCount === 0) {
       return;
     }
     showError('');
+    setContextMenuOpen(false);
     vscode.postMessage({ type: 'sendPrompt', text });
     promptInput.value = '';
+    autoResizeTextarea();
+    updateSendButtonState();
   }
 
   sendBtn.addEventListener('click', submitPrompt);
 
+  promptInput.addEventListener('input', () => {
+    autoResizeTextarea();
+    updateSendButtonState();
+  });
+
   promptInput.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    if (e.key === 'Enter' && (!e.shiftKey || e.ctrlKey || e.metaKey)) {
       e.preventDefault();
       submitPrompt();
     }
   });
 
-  agentModeSelect.addEventListener('change', () => {
-    vscode.postMessage({
-      type: 'setAgentMode',
-      agentMode: agentModeSelect.value,
+  attachMenuBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setContextMenuOpen(contextMenu.classList.contains('hidden'));
+  });
+
+  document.addEventListener('click', (e) => {
+    if (!contextMenu.classList.contains('hidden') && !contextMenu.contains(e.target)) {
+      setContextMenuOpen(false);
+    }
+  });
+
+  contextMenu.querySelectorAll('.context-menu-item').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const kind = btn.getAttribute('data-attach');
+      setContextMenuOpen(false);
+      vscode.postMessage({ type: 'attachContext', kind });
+      promptInput.focus();
     });
   });
+
+  agentModeSelect.addEventListener('change', () => {
+    vscode.postMessage({ type: 'setAgentMode', agentMode: agentModeSelect.value });
+  });
+
+  dismissErrorBtn.addEventListener('click', () => showError(''));
+  scrollBottomBtn.addEventListener('click', scrollToBottom);
+  chatMessages.addEventListener('scroll', updateScrollButton);
 
   copyTokenBtn.addEventListener('click', () => {
     vscode.postMessage({ type: 'copyToken' });
   });
 
   clearChatBtn.addEventListener('click', () => {
-    chatMessages.innerHTML = `
-      <div class="empty-state">
-        <p><strong>Chat cleared.</strong></p>
-      </div>
-    `;
     assistantBubbles.clear();
     approvalCards.clear();
     codeBlockRegistry.clear();
+    renderEmptyState();
     vscode.postMessage({ type: 'clearChat' });
-  });
-
-  document.querySelectorAll('.chip-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const kind = btn.getAttribute('data-attach');
-      vscode.postMessage({ type: 'attachContext', kind });
-    });
   });
 
   attachmentsList.addEventListener('click', (e) => {
@@ -461,6 +526,26 @@
   chatMessages.addEventListener('click', (e) => {
     const target = e.target;
     if (!(target instanceof HTMLElement)) {
+      return;
+    }
+
+    const quickBtn = target.closest('.quick-prompt-btn');
+    if (quickBtn instanceof HTMLElement) {
+      const attach = quickBtn.dataset.quickAttach;
+      const prompt = quickBtn.dataset.quickPrompt || '';
+      if (attach) {
+        vscode.postMessage({ type: 'attachContext', kind: attach });
+      }
+      promptInput.value = prompt;
+      autoResizeTextarea();
+      updateSendButtonState();
+      promptInput.focus();
+      return;
+    }
+
+    const toolToggle = target.closest('.tool-card-toggle');
+    if (toolToggle instanceof HTMLElement) {
+      toolToggle.closest('.tool-card')?.classList.toggle('collapsed');
       return;
     }
 
@@ -528,7 +613,13 @@
         appendToolActivity(msg.id, msg.round, msg.maxRounds, msg.summaries || []);
         break;
       case 'toolApprovalRequest':
-        appendApprovalCard(msg.approvalId, msg.round, msg.maxRounds, Boolean(msg.hasWrites), msg.items || []);
+        appendApprovalCard(
+          msg.approvalId,
+          msg.round,
+          msg.maxRounds,
+          Boolean(msg.hasWrites),
+          msg.items || []
+        );
         break;
       case 'toolApprovalResolved':
         resolveApprovalCard(msg.approvalId, msg.status);
@@ -550,5 +641,8 @@
     }
   });
 
+  renderEmptyState();
+  autoResizeTextarea();
+  updateSendButtonState();
   vscode.postMessage({ type: 'ready' });
 })();
