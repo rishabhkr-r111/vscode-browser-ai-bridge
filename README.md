@@ -1,4 +1,15 @@
+<div align="center">
+
 # VS Code Browser AI Bridge
+
+![VS Code](https://img.shields.io/badge/VS%20Code-%5E1.85.0-007ACC?style=for-the-badge)
+![Google Gemini](https://img.shields.io/badge/Google%20Gemini-8E75B2?style=for-the-badge&logo=googlegemini&logoColor=white)
+![Chrome / Edge MV3](https://img.shields.io/badge/Chrome%20%2F%20Edge-MV3-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
+![Local WebSocket](https://img.shields.io/badge/Local%20WebSocket-No%20API%20Key-111827?style=for-the-badge&logo=socketdotio&logoColor=white)
+
+</div>
 
 A local WebSocket bridge that connects a **VS Code sidebar chat** directly to an open **Google Gemini** (`https://gemini.google.com/`) tab in Chrome or Edge—no API key required.
 
@@ -33,33 +44,6 @@ Content Script (content.js / selectors.js) ──► [https://gemini.google.com/
   - Binds to `127.0.0.1` by default.
   - Rejects WebSocket connections originating from `http://` or `https://` web pages.
   - Requires a 48-character hex shared secret token (auto-generated on first startup).
-
----
-
-## Project Structure
-
-```text
-ai-bridge/
-├── browser-extension/       # Chrome/Edge Manifest V3 extension
-│   ├── background.js        # WebSocket client, keepalive, tab routing
-│   ├── content.js           # Injects prompts & streams responses from Gemini
-│   ├── selectors.js         # DOM selectors for gemini.google.com
-│   ├── popup.html/css/js    # Extension popup for URL, token & status
-│   └── manifest.json
-├── vscode-extension/        # VS Code extension (TypeScript)
-│   ├── media/               # Sidebar webview assets (HTML/CSS/JS, icon)
-│   ├── src/
-│   │   ├── agentLoop.ts     # Tool-call protocol & multi-round agent loop
-│   │   ├── bridgeServer.ts  # Local authenticated WebSocket server
-│   │   ├── chatViewProvider.ts
-│   │   ├── diffProvider.ts  # Native VS Code diff previews
-│   │   ├── workspaceContext.ts
-│   │   ├── types.ts
-│   │   └── extension.ts
-│   ├── package.json
-│   └── tsconfig.json
-└── package.json             # Root helper scripts
-```
 
 ---
 
@@ -105,17 +89,6 @@ npm run watch:vscode
 2. Open the **VS Code Browser AI Bridge** extension popup in Chrome/Edge.
 3. Paste the auth token (and confirm the WebSocket URL is `ws://127.0.0.1:8765`), then save/reconnect.
 4. Open a tab at `https://gemini.google.com/`. The connection badge in VS Code will update once paired.
-
----
-
-## VS Code Commands
-
-| Command | Description |
-| --- | --- |
-| `Send Selection to Browser AI` | Attaches the active editor's selected code to the chat (also available in the editor right-click menu). |
-| `Browser AI Bridge: Attach Whole Project` | Packages the workspace files (within configured limits) into the chat context. |
-| `Browser AI Bridge: Copy Auth Token` | Copies the local WebSocket shared secret to the clipboard. |
-| `Browser AI Bridge: Restart WebSocket Server` | Restarts the local WebSocket server with current settings. |
 
 ---
 
