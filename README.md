@@ -14,6 +14,8 @@ A local WebSocket bridge that connects a **VS Code sidebar chat** directly to an
 
 It supports streaming responses, sending editor selections or whole-project context, and an agentic read/write tool loop that lets Gemini inspect your workspace and propose file edits with native VS Code diff previews.
 
+> **Why This Exists:** Carrier bundles (like Jio) unlock **Gemini 4 Neon** on the [gemini.google.com](https://gemini.google.com/) web app, but keep it locked out of Google Antigravity due to carrier bundle BS. Couldn't use it in Antigravity, so I built this bridge to bring the web app straight into VS Code - no API key or Antigravity entitlement required.
+
 ---
 
 ## Architecture
