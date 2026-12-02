@@ -2,6 +2,8 @@ node_modules/
 vscode-extension/out/
 vscode-extension/*.vsix
 vscode-extension/.vscode-test/
+.playwright-mcp/
+.mcp.json
 .env
 .env.*
 *.log
