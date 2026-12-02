@@ -50,6 +50,18 @@
       {
         "command": "browserAiBridge.restartServer",
         "title": "Browser AI Bridge: Restart WebSocket Server"
+      },
+      {
+        "command": "browserAiBridge.addMcpServer",
+        "title": "Browser AI Bridge: Add MCP Server"
+      },
+      {
+        "command": "browserAiBridge.openMcpConfig",
+        "title": "Browser AI Bridge: Open .mcp.json Config"
+      },
+      {
+        "command": "browserAiBridge.reloadMcpServers",
+        "title": "Browser AI Bridge: Reload MCP Servers"
       }
     ],
     "menus": {
@@ -98,6 +110,16 @@
           "type": "boolean",
           "default": false,
           "description": "Automatically apply write_file, edit_file, and delete_file tool calls without asking (keep false to review diffs first)."
+        },
+        "browserAiBridge.autoApproveMcp": {
+          "type": "boolean",
+          "default": false,
+          "description": "Automatically execute MCP tool calls (e.g., Playwright MCP) without asking for approval in Auto-Read mode."
+        },
+        "browserAiBridge.mcpServers": {
+          "type": "object",
+          "default": {},
+          "description": "Global MCP server definitions (Claude Code / Codex compatible). Example: { \"playwright\": { \"command\": \"npx\", \"args\": [\"-y\", \"@playwright/mcp@latest\"] } }. Workspace .mcp.json and .vscode/mcp.json are also loaded automatically."
         },
         "browserAiBridge.excludePatterns": {
           "type": "array",

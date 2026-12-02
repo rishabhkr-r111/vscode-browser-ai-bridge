@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { AgentLoop } from './agentLoop';
 import { BridgeServer } from './bridgeServer';
 import { DiffContentProvider } from './diffProvider';
+import { McpManager, McpPresetId } from './mcpManager';
 import {
   AgentMode,
   AgentToolCall,
@@ -28,7 +29,13 @@ interface WebviewIncomingMessage {
     | 'copyToken'
     | 'copyCode'
     | 'insertCode'
-    | 'previewDiff';
+    | 'previewDiff'
+    | 'toggleMcpServer'
+    | 'reconnectMcpServer'
+    | 'reloadMcpServers'
+    | 'addMcpServer'
+    | 'addMcpPreset'
+    | 'openMcpConfig';
   text?: string;
   kind?: AttachmentKind | 'pickFiles';
   attachmentId?: string;
@@ -37,6 +44,9 @@ interface WebviewIncomingMessage {
   requestIndex?: number;
   code?: string;
   language?: string;
+  serverName?: string;
+  enabled?: boolean;
+  preset?: McpPresetId;
 }
 
 interface PendingApproval {
@@ -65,7 +75,8 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
     private readonly bridgeServer: BridgeServer,
     private readonly diffProvider: DiffContentProvider,
     private readonly workspaceContext: WorkspaceContext,
-    private readonly agentLoop: AgentLoop
+    private readonly agentLoop: AgentLoop,
+    private readonly mcpManager: McpManager
   ) {
     this.lastActiveEditor = vscode.window.activeTextEditor;
 
@@ -77,6 +88,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       }),
       this.bridgeServer.onStateChanged((state) => {
         this.postToWebview({ type: 'bridgeState', state });
+      }),
+      this.mcpManager.onStateChanged((servers) => {
+        this.postToWebview({ type: 'mcpStateUpdated', servers });
       }),
       this.bridgeServer.onStreamChunk((chunk) => {
         if (this.activePromptId === chunk.id) {
@@ -189,6 +203,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
           state: this.bridgeServer.getState(),
         });
         this.postToWebview({ type: 'agentModeUpdated', mode: this.agentMode });
+        this.postToWebview({ type: 'mcpStateUpdated', servers: this.mcpManager.getServerStates() });
         this.syncAttachmentsToWebview();
         break;
 
@@ -265,6 +280,39 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
         this.activeTurnParseRetries = 0;
         this.pendingApprovals.clear();
         this.syncAttachmentsToWebview();
+        break;
+
+      case 'toggleMcpServer':
+        if (msg.serverName && typeof msg.enabled === 'boolean') {
+          await this.mcpManager.toggleServer(msg.serverName, msg.enabled);
+        }
+        break;
+
+      case 'reconnectMcpServer':
+        if (msg.serverName) {
+          await this.mcpManager.reconnectServer(msg.serverName);
+        }
+        break;
+
+      case 'reloadMcpServers':
+        await this.mcpManager.reconnectAll();
+        break;
+
+      case 'addMcpServer':
+        await this.mcpManager.addServerInteractive();
+        break;
+
+      case 'addMcpPreset':
+        if (msg.preset) {
+          const res = await this.mcpManager.addPresetServer(msg.preset);
+          vscode.window.showInformationMessage(
+            'MCP server "' + res.name + '" added to ' + res.addedTo + ' and connecting...'
+          );
+        }
+        break;
+
+      case 'openMcpConfig':
+        await this.mcpManager.openConfigFile();
         break;
 
       default:
@@ -565,10 +613,12 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       (a) => a.kind === 'wholeProject' || a.kind === 'projectTree'
     );
 
+    const hasWorkspace = Boolean(this.workspaceContext.getWorkspaceRoot());
+    const hasMcpTools = this.mcpManager.getConnectedTools().length > 0;
     let agentPreamble = '';
-    if (this.agentMode !== 'off' && this.workspaceContext.getWorkspaceRoot()) {
-      const includeTree = !this.sentProjectTreeInSession && !hasWholeOrTree;
-      agentPreamble = this.agentLoop.buildAgentPreamble(includeTree);
+    if (this.agentMode !== 'off' && (hasWorkspace || hasMcpTools)) {
+      const includeTree = hasWorkspace && !this.sentProjectTreeInSession && !hasWholeOrTree;
+      agentPreamble = this.agentLoop.buildAgentPreamble(includeTree, hasMcpTools);
       if (includeTree || hasWholeOrTree) {
         this.sentProjectTreeInSession = true;
       }
@@ -628,7 +678,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       return;
     }
 
-    const { maxAgentRounds, autoApproveWrites } = this.workspaceContext.getConfig();
+    const { maxAgentRounds, autoApproveWrites, autoApproveMcp } = this.workspaceContext.getConfig();
 
     if (parseResult.status === 'error') {
       if (this.activeTurnParseRetries < 2 && this.activeTurnAgentRounds < maxAgentRounds) {
@@ -686,7 +736,11 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
     const toolCall = parseResult.toolCall;
     const nextRound = this.activeTurnAgentRounds + 1;
     const hasWrites = this.agentLoop.hasMutatingRequests(toolCall);
-    const requiresApproval = this.agentMode === 'ask' || (hasWrites && !autoApproveWrites);
+    const hasMcp = this.agentLoop.hasMcpRequests(toolCall);
+    const requiresApproval =
+      this.agentMode === 'ask' ||
+      (hasWrites && !autoApproveWrites) ||
+      (hasMcp && !autoApproveMcp);
 
     if (requiresApproval) {
       const approvalId = crypto.randomUUID();
@@ -697,6 +751,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
         round: nextRound,
         maxRounds: maxAgentRounds,
         hasWrites,
+        hasMcp,
         items: toolCall.requests.map((r, index) => ({
           index,
           description: this.agentLoop.describeRequest(r),
@@ -945,6 +1000,28 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
         </button>
       </div>
 
+      <div id="mcpMenu" class="context-popover mcp-popover hidden" role="menu" aria-label="MCP servers">
+        <div class="mcp-popover-header">
+          <span class="context-popover-header">MCP Servers</span>
+          <div class="mcp-header-btns">
+            <button id="mcpReloadBtn" class="mcp-icon-btn" title="Reload &amp; reconnect all MCP servers" aria-label="Reload MCP servers">&#x21bb;</button>
+            <button id="mcpConfigBtn" class="mcp-icon-btn" title="Open .mcp.json" aria-label="Open .mcp.json">{}</button>
+          </div>
+        </div>
+        <div id="mcpServersList" class="mcp-servers-list"></div>
+        <div class="context-popover-divider"></div>
+        <div class="mcp-footer-actions">
+          <button id="mcpAddPlaywrightBtn" class="context-menu-item accent" role="menuitem">
+            <span class="menu-item-title">+ Playwright MCP</span>
+            <span class="menu-item-desc">Browser automation &amp; testing (@playwright/mcp)</span>
+          </button>
+          <button id="mcpAddCustomBtn" class="context-menu-item" role="menuitem">
+            <span class="menu-item-title">+ Add MCP Server...</span>
+            <span class="menu-item-desc">Preset, Stdio command, or HTTP URL</span>
+          </button>
+        </div>
+      </div>
+
       <div class="composer-box">
         <div id="attachmentsList" class="attachments-list hidden"></div>
 
@@ -968,6 +1045,20 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
                 <path d="M12.2 7.2L7.3 12.1a3 3 0 0 1-4.2-4.2l5.6-5.6a2 2 0 0 1 2.8 2.8L6 10.6a1 1 0 0 1-1.4-1.4l4.8-4.8" />
               </svg>
               <span>Context</span>
+            </button>
+
+            <button
+              id="mcpMenuBtn"
+              class="composer-pill-btn mcp-pill-btn"
+              title="Attach &amp; manage MCP tool servers"
+              aria-haspopup="true"
+              aria-expanded="false"
+            >
+              <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M6 2.5v3M10 2.5v3M4.5 5.5h7v2.2a3.5 3.5 0 0 1-7 0V5.5zM8 11.2v2.3" />
+              </svg>
+              <span>MCP</span>
+              <span id="mcpBadge" class="mcp-badge hidden">0</span>
             </button>
 
             <button

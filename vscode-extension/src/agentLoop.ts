@@ -1,4 +1,5 @@
-import { AgentToolCall, AgentToolRequest, AgentToolResult } from './types';
+import { McpManager } from './mcpManager';
+import { AgentToolCall, AgentToolRequest, AgentToolResult, McpToolDefinition } from './types';
 import { WorkspaceContext } from './workspaceContext';
 
 export type ToolParseResult =
@@ -7,7 +8,10 @@ export type ToolParseResult =
   | { status: 'error'; error: string };
 
 export class AgentLoop {
-  constructor(private readonly workspaceContext: WorkspaceContext) {}
+  constructor(
+    private readonly workspaceContext: WorkspaceContext,
+    private readonly mcpManager?: McpManager
+  ) {}
 
   public isMutatingRequest(req: AgentToolRequest): boolean {
     return (
@@ -17,46 +21,117 @@ export class AgentLoop {
     );
   }
 
+  public isMcpRequest(req: AgentToolRequest): boolean {
+    return req.action === 'mcp_call';
+  }
+
   public hasMutatingRequests(toolCall: AgentToolCall): boolean {
     return toolCall.requests.some((r) => this.isMutatingRequest(r));
   }
 
-  public buildAgentPreamble(includeFullTree: boolean): string {
+  public hasMcpRequests(toolCall: AgentToolCall): boolean {
+    return toolCall.requests.some((r) => this.isMcpRequest(r));
+  }
+
+  public buildAgentPreamble(includeFullTree: boolean, includeMcpTools = true): string {
     const sections: string[] = [];
 
-    if (includeFullTree) {
+    if (includeFullTree && this.workspaceContext.getWorkspaceRoot()) {
       const { tree, fileCount } = this.workspaceContext.buildProjectTree(350);
       sections.push(
-        `### Workspace File Tree (${fileCount} files)\n\`\`\`text\n${tree}\n\`\`\``
+        '### Workspace File Tree (' + String(fileCount) + ' files)\n```text\n' + tree + '\n```'
       );
     }
 
-    sections.push(
-      [
-        '### Workspace Read & Write Tool Protocol',
-        'You are connected to a local VS Code bridge that can read, search, create, update, and delete files in the user\'s workspace. Whenever you need to inspect files OR apply code changes directly to disk, reply ONLY with a single JSON code block using this exact format:',
-        '```json',
-        '{',
-        '  "bridge_tool_call": true,',
-        '  "requests": [',
-        '    { "action": "read_file", "path": "src/app.ts", "startLine": 1, "endLine": 250 },',
-        '    { "action": "search", "query": "symbolName" },',
-        '    { "action": "list_dir", "path": "src" },',
-        '    { "action": "edit_file", "path": "src/app.ts", "search": "exact old lines", "replace": "new lines" },',
-        '    { "action": "write_file", "path": "src/newFile.ts", "content": "full file content" },',
-        '    { "action": "delete_file", "path": "src/obsolete.ts" }',
-        '  ]',
-        '}',
-        '```',
-        'Critical formatting rules:',
-        '- Always read an existing file before editing it. Prefer `edit_file` for targeted changes and `write_file` for new files or full rewrites.',
-        '- For large file rewrites (>150 lines), emit ONLY ONE `write_file` or `edit_file` per tool call round so output is never truncated.',
-        '- IMPORTANT: Inside JSON string values (`content`, `search`, `replace`), ALWAYS escape backtick characters as `\\u0060` (never write literal triple backticks inside a JSON string, or the web UI code block will break).',
-        '- Once all needed reads/writes are complete, reply normally (without a `bridge_tool_call` block) summarizing what you changed.',
-      ].join('\n')
-    );
+    const mcpTools = includeMcpTools && this.mcpManager ? this.mcpManager.getConnectedTools() : [];
+    const mcpExampleLine =
+      mcpTools.length > 0
+        ? '    { "action": "mcp_call", "server": "playwright", "tool": "tool_name", "arguments": {} }'
+        : null;
+
+    const protocolLines = [
+      '### Workspace & MCP Tool Protocol',
+      'You are connected to a local VS Code bridge that can read, search, create, update, and delete files in the user\'s workspace' +
+        (mcpTools.length > 0 ? ' AND invoke connected MCP server tools.' : '.') +
+        ' Whenever you need to call any tool, reply ONLY with a single JSON code block using this exact format:',
+      '```json',
+      '{',
+      '  "bridge_tool_call": true,',
+      '  "requests": [',
+      '    { "action": "read_file", "path": "src/app.ts", "startLine": 1, "endLine": 250 },',
+      '    { "action": "search", "query": "symbolName" },',
+      '    { "action": "list_dir", "path": "src" },',
+      '    { "action": "edit_file", "path": "src/app.ts", "search": "exact old lines", "replace": "new lines" },',
+      '    { "action": "write_file", "path": "src/newFile.ts", "content": "full file content" },',
+      '    { "action": "delete_file", "path": "src/obsolete.ts" }' + (mcpExampleLine ? ',' : ''),
+      ...(mcpExampleLine ? [mcpExampleLine] : []),
+      '  ]',
+      '}',
+      '```',
+      'Critical formatting rules:',
+      '- Always read an existing file before editing it. Prefer `edit_file` for targeted changes and `write_file` for new files or full rewrites.',
+      '- For large file rewrites (>150 lines), emit ONLY ONE `write_file` or `edit_file` per tool call round so output is never truncated.',
+      '- IMPORTANT: Inside JSON string values (`content`, `search`, `replace`), ALWAYS escape backtick characters as `\\u0060` (never write literal triple backticks inside a JSON string, or the web UI code block will break).',
+      '- Once all needed tool calls are complete, reply normally (without a `bridge_tool_call` block) summarizing what you did.',
+    ];
+    sections.push(protocolLines.join('\n'));
+
+    if (mcpTools.length > 0) {
+      sections.push(this.formatMcpToolsCatalog(mcpTools));
+    }
 
     return sections.join('\n\n');
+  }
+
+  public buildMcpToolsCatalogMessage(): string {
+    const mcpTools = this.mcpManager ? this.mcpManager.getConnectedTools() : [];
+    if (mcpTools.length === 0) {
+      return '';
+    }
+    return this.formatMcpToolsCatalog(mcpTools);
+  }
+
+  private formatMcpToolsCatalog(tools: McpToolDefinition[]): string {
+    const lines: string[] = [
+      '### Connected MCP Tools (' + String(tools.length) + ')',
+      'Invoke any tool below using `{ "action": "mcp_call", "server": "<server>", "tool": "<name>", "arguments": { ... } }` (* = required):',
+    ];
+
+    for (const t of tools) {
+      const desc = t.description ? t.description.replace(/\s+/g, ' ').slice(0, 120) : 'No description';
+      const argsSummary = this.summarizeSchema(t.inputSchema);
+      lines.push(
+        '- `' + t.server + '` / `' + t.name + '`: ' + desc + (argsSummary ? ' | args: ' + argsSummary : '')
+      );
+    }
+
+    return lines.join('\n');
+  }
+
+  private summarizeSchema(schema?: Record<string, unknown>): string {
+    if (!schema || typeof schema !== 'object') {
+      return '';
+    }
+    const props = schema.properties as Record<string, { type?: string; enum?: unknown[] }> | undefined;
+    if (!props || typeof props !== 'object') {
+      return '';
+    }
+    const required = new Set<string>(Array.isArray(schema.required) ? schema.required.map(String) : []);
+    const keys = Object.keys(props);
+    if (keys.length === 0) {
+      return '{}';
+    }
+    const parts = keys.slice(0, 10).map((key) => {
+      const p = props[key] || {};
+      const typeStr = Array.isArray(p.enum)
+        ? p.enum.slice(0, 4).map((v) => JSON.stringify(v)).join('|')
+        : p.type || 'any';
+      return key + (required.has(key) ? '*' : '') + ': ' + typeStr;
+    });
+    if (keys.length > 10) {
+      parts.push('+' + String(keys.length - 10) + ' more');
+    }
+    return '{ ' + parts.join(', ') + ' }';
   }
 
   public parseToolCall(markdown: string): ToolParseResult {
@@ -267,15 +342,47 @@ export class AgentLoop {
           results.push({
             request: req,
             ok: true,
-            summary: `Deleted \`${res.path}\` (moved to trash)`,
-            output: `#### Delete \`${res.path}\`\nSuccess: File moved to trash.`,
+            summary: 'Deleted `' + res.path + '` (moved to trash)',
+            output: '#### Delete `' + res.path + '`\nSuccess: File moved to trash.',
           });
         } else {
           results.push({
             request: req,
             ok: false,
-            summary: `Failed to delete \`${targetPath}\`: ${res.error}`,
-            output: `#### Delete \`${targetPath}\`\nError: ${res.error}`,
+            summary: 'Failed to delete `' + targetPath + '`: ' + String(res.error),
+            output: '#### Delete `' + targetPath + '`\nError: ' + String(res.error),
+          });
+        }
+        continue;
+      }
+
+      if (req.action === 'mcp_call') {
+        const serverLabel = req.server || 'auto';
+        const toolLabel = req.tool || '';
+        if (!this.mcpManager) {
+          results.push({
+            request: req,
+            ok: false,
+            summary: 'MCP unavailable for `' + serverLabel + '/' + toolLabel + '`',
+            output: '#### MCP `' + serverLabel + '/' + toolLabel + '`\nError: MCP manager is not initialized.',
+          });
+          continue;
+        }
+        const res = await this.mcpManager.callTool(req.server, toolLabel, req.arguments);
+        if (res.ok) {
+          const fence = res.text.includes('```') ? '````' : '```';
+          results.push({
+            request: req,
+            ok: true,
+            summary: 'MCP `' + res.server + '/' + res.tool + '` succeeded',
+            output: '#### MCP `' + res.server + '/' + res.tool + '`\n' + fence + 'text\n' + res.text + '\n' + fence,
+          });
+        } else {
+          results.push({
+            request: req,
+            ok: false,
+            summary: 'MCP `' + res.server + '/' + res.tool + '` failed: ' + String(res.error),
+            output: '#### MCP `' + res.server + '/' + res.tool + '`\nError: ' + String(res.error),
           });
         }
       }
@@ -326,6 +433,13 @@ export class AgentLoop {
     }
     if (req.action === 'edit_file') {
       return `Edit: ${req.path || '(missing path)'}`;
+    }
+    if (req.action === 'mcp_call') {
+      const target = req.server ? `${req.server}/${req.tool || ''}` : req.tool || '(missing tool)';
+      const argStr = req.arguments && Object.keys(req.arguments).length > 0
+        ? ' ' + JSON.stringify(req.arguments).slice(0, 120)
+        : '';
+      return `MCP: ${target}${argStr}`;
     }
     return `Delete: ${req.path || '(missing path)'}`;
   }
@@ -389,6 +503,16 @@ export class AgentLoop {
           validRequests.push({
             action: 'delete_file',
             path: item.path.trim(),
+          });
+        } else if (item.action === 'mcp_call' && typeof item.tool === 'string' && item.tool.trim()) {
+          validRequests.push({
+            action: 'mcp_call',
+            server: typeof item.server === 'string' && item.server.trim() ? item.server.trim() : undefined,
+            tool: item.tool.trim(),
+            arguments:
+              item.arguments && typeof item.arguments === 'object' && !Array.isArray(item.arguments)
+                ? (item.arguments as Record<string, unknown>)
+                : {},
           });
         }
       }

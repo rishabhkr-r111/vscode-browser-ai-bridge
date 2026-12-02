@@ -1,0 +1,568 @@
+- generic [ref=e2]:
+  - generic [ref=e3]:
+    - link "Skip to content" [ref=e4] [cursor=pointer]:
+      - /url: "#start-of-content"
+    - banner [ref=e9]:
+      - heading "Navigation Menu" [level=2] [ref=e10]
+      - generic [ref=e11]:
+        - link "Homepage" [ref=e14] [cursor=pointer]:
+          - /url: /
+        - generic [ref=e17]:
+          - navigation "Global" [ref=e18]:
+            - list [ref=e19]:
+              - listitem [ref=e20]:
+                - button "Products" [ref=e22] [cursor=pointer]
+              - listitem [ref=e25]:
+                - button "Developers" [ref=e27] [cursor=pointer]
+              - listitem [ref=e30]:
+                - button "Businesses" [ref=e32] [cursor=pointer]
+              - listitem [ref=e35]:
+                - button "Resources" [ref=e37] [cursor=pointer]
+              - listitem [ref=e40]:
+                - link "Pricing" [ref=e41] [cursor=pointer]:
+                  - /url: https://github.com/pricing
+          - generic [ref=e42]:
+            - button "Search or jump to, type / to search" [ref=e44] [cursor=pointer]
+            - generic [ref=e50]:
+              - link "Sign in" [ref=e52] [cursor=pointer]:
+                - /url: /login?return_to=https%3A%2F%2Fgithub.com%2Frishabhkr-r111%2Fvscode-browser-ai-bridge
+              - link "Sign up" [ref=e55] [cursor=pointer]:
+                - /url: /signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E&source=header-repo&source_repo=rishabhkr-r111%2Fvscode-browser-ai-bridge
+              - button "Appearance settings" [ref=e58] [cursor=pointer]
+  - main [ref=e65]:
+    - generic "Global navigation menu" [ref=e68]:
+      - navigation "Breadcrumbs" [ref=e71]:
+        - list [ref=e72]:
+          - listitem [ref=e73]:
+            - link "rishabhkr-r111" [ref=e74] [cursor=pointer]:
+              - /url: /rishabhkr-r111
+          - listitem [ref=e76]:
+            - link "vscode-browser-ai-bridge" [ref=e77] [cursor=pointer]:
+              - /url: /rishabhkr-r111/vscode-browser-ai-bridge
+      - heading "Repository navigation" [level=2] [ref=e80]
+      - navigation "Repository" [ref=e81]:
+        - list [ref=e82]:
+          - listitem [ref=e83]:
+            - link "Code" [ref=e84] [cursor=pointer]:
+              - /url: /rishabhkr-r111/vscode-browser-ai-bridge
+          - listitem [ref=e89]:
+            - link "Issues" [ref=e90] [cursor=pointer]:
+              - /url: /rishabhkr-r111/vscode-browser-ai-bridge/issues
+          - listitem [ref=e96]:
+            - link "Pull requests" [ref=e97] [cursor=pointer]:
+              - /url: /rishabhkr-r111/vscode-browser-ai-bridge/pulls
+          - listitem [ref=e102]:
+            - link "Actions" [ref=e103] [cursor=pointer]:
+              - /url: /rishabhkr-r111/vscode-browser-ai-bridge/actions
+          - listitem [ref=e108]:
+            - link "Projects" [ref=e109] [cursor=pointer]:
+              - /url: /rishabhkr-r111/vscode-browser-ai-bridge/projects
+          - listitem [ref=e114]:
+            - link "Security and quality" [ref=e115] [cursor=pointer]:
+              - /url: /rishabhkr-r111/vscode-browser-ai-bridge/security
+          - listitem [ref=e120]:
+            - link "Insights" [ref=e121] [cursor=pointer]:
+              - /url: /rishabhkr-r111/vscode-browser-ai-bridge/pulse
+    - generic [ref=e138]:
+      - generic [ref=e142]:
+        - generic [ref=e145]:
+          - img "rishabhkr-r111" [ref=e146]
+          - generic "vscode-browser-ai-bridge" [ref=e147]:
+            - strong [ref=e148]:
+              - link "vscode-browser-ai-bridge" [ref=e149] [cursor=pointer]:
+                - /url: /rishabhkr-r111/vscode-browser-ai-bridge
+          - generic [ref=e150]: Public
+        - list [ref=e152]:
+          - listitem [ref=e153]:
+            - link "You must be signed in to change notification settings" [ref=e154] [cursor=pointer]:
+              - /url: /login?return_to=%2Frishabhkr-r111%2Fvscode-browser-ai-bridge
+              - generic [ref=e155]: Notifications
+          - listitem [ref=e157]:
+            - link "You must be signed in to fork a repository" [ref=e158] [cursor=pointer]:
+              - /url: /login?return_to=%2Frishabhkr-r111%2Fvscode-browser-ai-bridge
+              - generic [ref=e160]:
+                - text: Fork
+                - generic [aria-hidden] [ref=e161]: "0"
+                - generic [ref=e162]: (0)
+          - listitem [ref=e163]:
+            - link "Star (0)" [ref=e164] [cursor=pointer]:
+              - /url: /login?return_to=%2Frishabhkr-r111%2Fvscode-browser-ai-bridge
+              - generic [ref=e166]:
+                - text: Star
+                - generic [aria-hidden] [ref=e167]: "0"
+                - generic [ref=e168]: (0)
+      - generic [ref=e169]:
+        - generic [ref=e172]:
+          - generic [ref=e173]:
+            - generic [ref=e174]:
+              - button "main branch" [ref=e176] [cursor=pointer]:
+                - generic [ref=e177]: main
+              - generic [ref=e181]:
+                - link "Go to Branches page" [ref=e182] [cursor=pointer]:
+                  - /url: /rishabhkr-r111/vscode-browser-ai-bridge/branches
+                - link "Go to Tags page" [ref=e185] [cursor=pointer]:
+                  - /url: /rishabhkr-r111/vscode-browser-ai-bridge/tags
+            - generic [ref=e188]:
+              - combobox "Go to file" [ref=e196]
+              - button "Code" [ref=e197] [cursor=pointer]
+          - generic [ref=e200]:
+            - generic [ref=e201]:
+              - generic [ref=e203]:
+                - heading "Latest commit" [level=2] [ref=e204]
+                - generic [ref=e207]:
+                  - heading "History" [level=2] [ref=e208]
+                  - link "8 Commits" [ref=e209] [cursor=pointer]:
+                    - /url: /rishabhkr-r111/vscode-browser-ai-bridge/commits/main/
+              - heading "Folders and files" [level=2] [ref=e212]
+              - table "Folders and files" [ref=e214]:
+                - rowgroup:
+                  - row "Name Last commit message Last commit date":
+                    - columnheader "Name"
+                    - columnheader "Last commit message"
+                    - columnheader "Last commit date"
+                - rowgroup [ref=e215]:
+                  - row [ref=e216]:
+                    - cell [ref=e217]:
+                      - link "browser-extension, (Directory)" [ref=e224] [cursor=pointer]:
+                        - /url: /rishabhkr-r111/vscode-browser-ai-bridge/tree/main/browser-extension
+                        - text: browser-extension
+                    - cell [ref=e225]
+                    - cell [ref=e227]
+                  - row [ref=e230]:
+                    - cell [ref=e231]:
+                      - link "vscode-extension, (Directory)" [ref=e238] [cursor=pointer]:
+                        - /url: /rishabhkr-r111/vscode-browser-ai-bridge/tree/main/vscode-extension
+                        - text: vscode-extension
+                    - cell [ref=e239]
+                    - cell [ref=e241]
+                  - row [ref=e244]:
+                    - cell [ref=e245]:
+                      - link ".gitignore, (File)" [ref=e252] [cursor=pointer]:
+                        - /url: /rishabhkr-r111/vscode-browser-ai-bridge/blob/main/.gitignore
+                        - text: .gitignore
+                    - cell [ref=e253]
+                    - cell [ref=e255]
+                  - row [ref=e258]:
+                    - cell [ref=e259]:
+                      - link "LICENSE, (File)" [ref=e266] [cursor=pointer]:
+                        - /url: /rishabhkr-r111/vscode-browser-ai-bridge/blob/main/LICENSE
+                        - text: LICENSE
+                    - cell [ref=e267]
+                    - cell [ref=e269]
+                  - row [ref=e272]:
+                    - cell [ref=e273]:
+                      - link "README.md, (File)" [ref=e280] [cursor=pointer]:
+                        - /url: /rishabhkr-r111/vscode-browser-ai-bridge/blob/main/README.md
+                        - text: README.md
+                    - cell [ref=e281]
+                    - cell [ref=e283]
+                  - row [ref=e286]:
+                    - cell [ref=e287]:
+                      - link "package.json, (File)" [ref=e294] [cursor=pointer]:
+                        - /url: /rishabhkr-r111/vscode-browser-ai-bridge/blob/main/package.json
+                        - text: package.json
+                    - cell [ref=e295]
+                    - cell [ref=e297]
+            - generic [ref=e301]:
+              - generic [ref=e302]:
+                - heading "Repository files navigation" [level=2] [ref=e303]
+                - navigation "Repository files" [ref=e304]:
+                  - list [ref=e305]:
+                    - listitem [ref=e306]:
+                      - link "README" [ref=e307] [cursor=pointer]:
+                        - /url: "#"
+                    - listitem [ref=e309]:
+                      - link "MIT license" [ref=e310] [cursor=pointer]:
+                        - /url: "#"
+                - button "Outline" [ref=e312] [cursor=pointer]
+              - article [ref=e316]:
+                - generic [ref=e317]:
+                  - generic [ref=e318]:
+                    - heading "VS Code Browser AI Bridge" [level=1] [ref=e319]
+                    - 'link "Permalink: VS Code Browser AI Bridge" [ref=e320] [cursor=pointer]':
+                      - /url: "#vs-code-browser-ai-bridge"
+                  - paragraph [ref=e323]:
+                    - link [ref=e324] [cursor=pointer]:
+                      - /url: https://camo.githubusercontent.com/4b26236ae5250b416ade435fd01fa0bf0b9a1c73f65244280d39da98c8899f41/68747470733a2f2f696d672e736869656c64732e696f2f62616467652f5653253230436f64652d253545312e38352e302d3030374143433f7374796c653d666f722d7468652d6261646765
+                      - img "VS Code" [ref=e325]
+                    - link [ref=e326] [cursor=pointer]:
+                      - /url: https://camo.githubusercontent.com/9ae7dd05bbd6ece3f3225d7b76ff2667d2cbf2c895af3ba21de6ee7353763f4c/68747470733a2f2f696d672e736869656c64732e696f2f62616467652f4368726f6d65253230253246253230456467652d4d56332d3432383546343f7374796c653d666f722d7468652d6261646765266c6f676f3d676f6f676c656368726f6d65266c6f676f436f6c6f723d7768697465
+                      - img "Chrome / Edge MV3" [ref=e327]
+                    - link [ref=e328] [cursor=pointer]:
+                      - /url: https://camo.githubusercontent.com/23cb08c81f5d3f93e184845e2b1439c8bceed84e11373aef833c10ea32e704a1/68747470733a2f2f696d672e736869656c64732e696f2f62616467652f547970655363726970742d3331373843363f7374796c653d666f722d7468652d6261646765266c6f676f3d74797065736372697074266c6f676f436f6c6f723d7768697465
+                      - img "TypeScript" [ref=e329]
+                    - link [ref=e330] [cursor=pointer]:
+                      - /url: https://camo.githubusercontent.com/ed367bbad58393ff793ae7b1513535699515dd1dddd246b2453b0fa46e1739be/68747470733a2f2f696d672e736869656c64732e696f2f62616467652f4e6f64652e6a732d31382532422d3333393933333f7374796c653d666f722d7468652d6261646765266c6f676f3d6e6f6465646f746a73266c6f676f436f6c6f723d7768697465
+                      - img "Node.js" [ref=e331]
+                    - link [ref=e332] [cursor=pointer]:
+                      - /url: https://camo.githubusercontent.com/6cab969d31ceb3015cc06c35f8ed15dd5b108e2271f406453d886f1f1dede402/68747470733a2f2f696d672e736869656c64732e696f2f62616467652f4c6f63616c253230576562536f636b65742d4e6f2532304150492532304b65792d3131313832373f7374796c653d666f722d7468652d6261646765266c6f676f3d736f636b6574646f74696f266c6f676f436f6c6f723d7768697465
+                      - img "Local WebSocket" [ref=e333]
+                - paragraph [ref=e334]:
+                  - text: A local WebSocket bridge that connects a
+                  - strong [ref=e335]: VS Code sidebar chat
+                  - text: directly to an open
+                  - strong [ref=e336]: Google Gemini
+                  - text: (
+                  - code [ref=e337]: https://gemini.google.com/
+                  - text: ) tab in Chrome or Edge - no API key required.
+                - paragraph [ref=e338]: It supports streaming responses, sending editor selections or whole-project context, and an agentic read/write tool loop that lets Gemini inspect your workspace and propose file edits with native VS Code diff previews.
+                - blockquote [ref=e339]:
+                  - paragraph [ref=e340]:
+                    - strong [ref=e341]: "Why This Exists:"
+                    - text: Carrier bundles (like Jio) unlock
+                    - strong [ref=e342]: Gemini 4 Neon
+                    - text: on the
+                    - link "gemini.google.com" [ref=e343] [cursor=pointer]:
+                      - /url: https://gemini.google.com/
+                    - text: web app, but keep it locked out of Google Antigravity due to carrier bundle BS. Couldn't use it in Antigravity, so I built this bridge to bring the web app straight into VS Code - no API key or Antigravity entitlement required.
+                - separator [ref=e344]
+                - generic [ref=e345]:
+                  - heading "Architecture" [level=2] [ref=e346]
+                  - 'link "Permalink: Architecture" [ref=e347] [cursor=pointer]':
+                    - /url: "#architecture"
+                - generic [ref=e350]:
+                  - code [ref=e352]: VS Code Sidebar Chat (Webview) │ ▼ VS Code Extension (Local WebSocket Server on ws://127.0.0.1:8765) │ (Authenticated via shared secret token) ▼ Chrome / Edge MV3 Extension (background.js) │ ▼ Content Script (content.js / selectors.js) ──► [https://gemini.google.com/](https://gemini.google.com/)
+                  - button "Copy code to clipboard" [ref=e354] [cursor=pointer]
+                - separator [ref=e358]
+                - generic [ref=e359]:
+                  - heading "Features" [level=2] [ref=e360]
+                  - 'link "Permalink: Features" [ref=e361] [cursor=pointer]':
+                    - /url: "#features"
+                - list [ref=e364]:
+                  - listitem [ref=e365]:
+                    - strong [ref=e366]: "Sidebar Chat with Streaming:"
+                    - text: Chat with Gemini directly inside VS Code's Activity Bar while responses stream in real time from your browser tab.
+                  - listitem [ref=e367]:
+                    - strong [ref=e368]: "Agentic Workspace Tools:"
+                    - text: Gemini can read files, search symbols, list directories, and propose file creations, targeted edits, or deletions (
+                    - code [ref=e369]: read_file
+                    - text: ","
+                    - code [ref=e370]: search
+                    - text: ","
+                    - code [ref=e371]: list_dir
+                    - text: ","
+                    - code [ref=e372]: edit_file
+                    - text: ","
+                    - code [ref=e373]: write_file
+                    - text: ","
+                    - code [ref=e374]: delete_file
+                    - text: ).
+                  - listitem [ref=e375]:
+                    - strong [ref=e376]: "Diff Preview & Approval:"
+                    - text: All proposed file mutations open in VS Code's built-in diff viewer for review before writing to disk (unless
+                    - code [ref=e377]: autoApproveWrites
+                    - text: is explicitly enabled).
+                  - listitem [ref=e378]:
+                    - strong [ref=e379]: "Context Attachments:"
+                    - text: Quickly send the current editor selection or attach your whole project (respecting size limits and exclude patterns).
+                  - listitem [ref=e380]:
+                    - strong [ref=e381]: "Local-First Security:"
+                    - list [ref=e382]:
+                      - listitem [ref=e383]:
+                        - text: Binds to
+                        - code [ref=e384]: 127.0.0.1
+                        - text: by default, and the browser extension only allows loopback WebSocket URLs (
+                        - code [ref=e385]: 127.0.0.1
+                        - text: ","
+                        - code [ref=e386]: localhost
+                        - text: ","
+                        - code [ref=e387]: "[::1]"
+                        - text: ).
+                      - listitem [ref=e388]:
+                        - text: Only accepts WebSocket connections from browser extension origins (rejects web pages and
+                        - code [ref=e389]: file://
+                        - text: ).
+                      - listitem [ref=e390]:
+                        - text: Auto-generates a 48-character hex shared secret token stored in VS Code SecretStorage (not written to
+                        - code [ref=e391]: settings.json
+                        - text: ).
+                      - listitem [ref=e392]:
+                        - text: Enforces symlink-safe workspace containment and
+                        - code [ref=e393]: .gitignore
+                        - text: / secret-file exclusions; switch agent permissions from
+                        - strong [ref=e394]: Auto-Read
+                        - text: to
+                        - strong [ref=e395]: Ask All
+                        - text: when working in untrusted repositories.
+                - separator [ref=e396]
+                - generic [ref=e397]:
+                  - heading "Getting Started" [level=2] [ref=e398]
+                  - 'link "Permalink: Getting Started" [ref=e399] [cursor=pointer]':
+                    - /url: "#getting-started"
+                - generic [ref=e402]:
+                  - heading "Prerequisites" [level=3] [ref=e403]
+                  - 'link "Permalink: Prerequisites" [ref=e404] [cursor=pointer]':
+                    - /url: "#prerequisites"
+                - list [ref=e407]:
+                  - listitem [ref=e408]:
+                    - strong [ref=e409]: Node.js
+                    - text: (v18+ recommended)
+                  - listitem [ref=e410]:
+                    - strong [ref=e411]: VS Code
+                    - text: (
+                    - code [ref=e412]: ^1.85.0
+                    - text: )
+                  - listitem [ref=e413]:
+                    - strong [ref=e414]: Google Chrome
+                    - text: or
+                    - strong [ref=e415]: Microsoft Edge
+                    - text: signed into
+                    - link "gemini.google.com" [ref=e416] [cursor=pointer]:
+                      - /url: https://gemini.google.com/
+                - generic [ref=e417]:
+                  - heading "1. Install & Build the VS Code Extension" [level=3] [ref=e418]
+                  - 'link "Permalink: 1. Install & Build the VS Code Extension" [ref=e419] [cursor=pointer]':
+                    - /url: "#1-install--build-the-vs-code-extension"
+                - paragraph [ref=e422]: "From the repository root:"
+                - generic [ref=e423]:
+                  - generic [ref=e424]: npm run install:vscode npm run build:vscode
+                  - button "Copy code to clipboard" [ref=e426] [cursor=pointer]
+                - paragraph [ref=e430]: "For active development with auto-recompilation:"
+                - generic [ref=e431]:
+                  - generic [ref=e432]: npm run watch:vscode
+                  - button "Copy code to clipboard" [ref=e434] [cursor=pointer]
+                - generic [ref=e438]:
+                  - heading "2. Launch the VS Code Extension" [level=3] [ref=e439]
+                  - 'link "Permalink: 2. Launch the VS Code Extension" [ref=e440] [cursor=pointer]':
+                    - /url: "#2-launch-the-vs-code-extension"
+                - list [ref=e443]:
+                  - listitem [ref=e444]:
+                    - text: Open the
+                    - code [ref=e445]: vscode-extension/
+                    - text: folder (or the root workspace) in VS Code.
+                  - listitem [ref=e446]:
+                    - text: Press
+                    - code [ref=e447]: F5
+                    - text: to launch an
+                    - strong [ref=e448]: Extension Development Host
+                    - text: window.
+                  - listitem [ref=e449]:
+                    - text: Open the
+                    - strong [ref=e450]: Browser AI Bridge
+                    - text: icon in the Activity Bar.
+                - generic [ref=e451]:
+                  - heading "3. Load the Browser Extension" [level=3] [ref=e452]
+                  - 'link "Permalink: 3. Load the Browser Extension" [ref=e453] [cursor=pointer]':
+                    - /url: "#3-load-the-browser-extension"
+                - list [ref=e456]:
+                  - listitem [ref=e457]:
+                    - text: Open
+                    - code [ref=e458]: chrome://extensions
+                    - text: (or
+                    - code [ref=e459]: edge://extensions
+                    - text: ).
+                  - listitem [ref=e460]:
+                    - text: Enable
+                    - strong [ref=e461]: Developer mode
+                    - text: .
+                  - listitem [ref=e462]:
+                    - text: Click
+                    - strong [ref=e463]: Load unpacked
+                    - text: and select the
+                    - code [ref=e464]: browser-extension/
+                    - text: directory.
+                - generic [ref=e465]:
+                  - heading "4. Pair VS Code and the Browser Extension" [level=3] [ref=e466]
+                  - 'link "Permalink: 4. Pair VS Code and the Browser Extension" [ref=e467] [cursor=pointer]':
+                    - /url: "#4-pair-vs-code-and-the-browser-extension"
+                - list [ref=e470]:
+                  - listitem [ref=e471]:
+                    - text: In VS Code, open the Command Palette (
+                    - code [ref=e472]: Ctrl+Shift+P
+                    - text: /
+                    - code [ref=e473]: Cmd+Shift+P
+                    - text: ") and run:"
+                    - strong [ref=e474]:
+                      - code [ref=e475]: "Browser AI Bridge: Copy Auth Token"
+                  - listitem [ref=e476]:
+                    - text: Open the
+                    - strong [ref=e477]: VS Code Browser AI Bridge
+                    - text: extension popup in Chrome/Edge.
+                  - listitem [ref=e478]:
+                    - text: Paste the auth token (and confirm the WebSocket URL is
+                    - code [ref=e479]: ws://127.0.0.1:8765
+                    - text: ), then save/reconnect.
+                  - listitem [ref=e480]:
+                    - text: Open a tab at
+                    - code [ref=e481]: https://gemini.google.com/
+                    - text: . The connection badge in VS Code will update once paired.
+                - separator [ref=e482]
+                - generic [ref=e483]:
+                  - heading "Configuration" [level=2] [ref=e484]
+                  - 'link "Permalink: Configuration" [ref=e485] [cursor=pointer]':
+                    - /url: "#configuration"
+                - paragraph [ref=e488]:
+                  - text: Configure these settings in VS Code under
+                  - strong [ref=e489]: Settings → Browser AI Bridge
+                  - text: ":"
+                - table [ref=e491]:
+                  - rowgroup [ref=e492]:
+                    - row [ref=e493]:
+                      - columnheader "Setting" [ref=e494]
+                      - columnheader "Default" [ref=e495]
+                      - columnheader "Description" [ref=e496]
+                  - rowgroup [ref=e497]:
+                    - row [ref=e498]:
+                      - cell [ref=e499]:
+                        - code [ref=e500]: browserAiBridge.host
+                      - cell [ref=e501]:
+                        - code [ref=e502]: 127.0.0.1
+                      - cell [ref=e503]:
+                        - text: Host interface for the local WebSocket server. Keep
+                        - code [ref=e504]: 127.0.0.1
+                        - text: for local-only security.
+                    - row [ref=e505]:
+                      - cell [ref=e506]:
+                        - code [ref=e507]: browserAiBridge.port
+                      - cell [ref=e508]:
+                        - code [ref=e509]: "8765"
+                      - cell "Port for the local WebSocket server." [ref=e510]
+                    - row [ref=e511]:
+                      - cell [ref=e512]:
+                        - code [ref=e513]: browserAiBridge.authToken
+                      - cell [ref=e514]:
+                        - code [ref=e515]: "\"\""
+                      - cell "Shared secret token. Leave empty to auto-generate one on startup." [ref=e516]
+                    - row [ref=e517]:
+                      - cell [ref=e518]:
+                        - code [ref=e519]: browserAiBridge.maxProjectChars
+                      - cell [ref=e520]:
+                        - code [ref=e521]: "180000"
+                      - cell "Maximum total characters packaged when attaching the whole project." [ref=e522]
+                    - row [ref=e523]:
+                      - cell [ref=e524]:
+                        - code [ref=e525]: browserAiBridge.maxFileSizeKb
+                      - cell [ref=e526]:
+                        - code [ref=e527]: "100"
+                      - cell "Maximum individual file size (KB) eligible for whole-project context or agent reads." [ref=e528]
+                    - row [ref=e529]:
+                      - cell [ref=e530]:
+                        - code [ref=e531]: browserAiBridge.maxAgentRounds
+                      - cell [ref=e532]:
+                        - code [ref=e533]: "6"
+                      - cell "Maximum consecutive tool-call rounds Gemini can perform per user turn." [ref=e534]
+                    - row [ref=e535]:
+                      - cell [ref=e536]:
+                        - code [ref=e537]: browserAiBridge.autoApproveWrites
+                      - cell [ref=e538]:
+                        - code [ref=e539]: "false"
+                      - cell [ref=e540]:
+                        - text: Automatically apply
+                        - code [ref=e541]: write_file
+                        - text: ","
+                        - code [ref=e542]: edit_file
+                        - text: ", and"
+                        - code [ref=e543]: delete_file
+                        - text: calls without diff confirmation.
+                    - row [ref=e544]:
+                      - cell [ref=e545]:
+                        - code [ref=e546]: browserAiBridge.excludePatterns
+                      - cell [ref=e547]:
+                        - code [ref=e548]: node_modules
+                        - text: ","
+                        - code [ref=e549]: .git
+                        - text: ","
+                        - code [ref=e550]: dist
+                        - text: ","
+                        - code [ref=e551]: .env
+                        - text: ", etc."
+                      - cell "Directories, filenames, or simple wildcard globs excluded from workspace scanning and agent access." [ref=e552]
+                - separator [ref=e553]
+                - generic [ref=e554]:
+                  - heading "Troubleshooting" [level=2] [ref=e555]
+                  - 'link "Permalink: Troubleshooting" [ref=e556] [cursor=pointer]':
+                    - /url: "#troubleshooting"
+                - list [ref=e559]:
+                  - listitem [ref=e560]:
+                    - strong [ref=e561]:
+                      - text: "\"No open"
+                      - link "https://gemini.google.com/" [ref=e562] [cursor=pointer]:
+                        - /url: https://gemini.google.com/
+                      - text: tab found"
+                    - text: ": Make sure you have at least one active or background tab open on"
+                    - code [ref=e563]: gemini.google.com
+                    - text: .
+                  - listitem [ref=e564]:
+                    - strong [ref=e565]: "\"Could not message Gemini tab\""
+                    - text: ": Refresh the"
+                    - code [ref=e566]: gemini.google.com
+                    - text: tab after installing or reloading the browser extension so
+                    - code [ref=e567]: content.js
+                    - text: injects cleanly.
+                  - listitem [ref=e568]:
+                    - strong [ref=e569]: Authentication rejected (code 4001)
+                    - text: ": Re-run"
+                    - code [ref=e570]: "Browser AI Bridge: Copy Auth Token"
+                    - text: in VS Code and paste the updated token into the browser extension popup.
+                  - listitem [ref=e571]:
+                    - strong [ref=e572]: Port already in use
+                    - text: ": Change"
+                    - code [ref=e573]: browserAiBridge.port
+                    - text: in VS Code settings and update the WebSocket URL in the browser extension popup to match.
+        - generic [ref=e576]:
+          - generic [ref=e577]:
+            - heading "About" [level=2] [ref=e578]
+            - generic [ref=e579]: No description, website, or topics provided.
+            - heading "Resources" [level=3] [ref=e580]
+            - link "Readme" [ref=e582] [cursor=pointer]:
+              - /url: "#readme-ov-file"
+            - link "MIT license" [ref=e586] [cursor=pointer]:
+              - /url: "#MIT-1-ov-file"
+            - generic [ref=e589]:
+              - link "Activity" [ref=e592] [cursor=pointer]:
+                - /url: /rishabhkr-r111/vscode-browser-ai-bridge/activity
+              - generic [ref=e595]:
+                - heading "Stars" [level=3] [ref=e596]
+                - generic [ref=e598]:
+                  - strong [ref=e601]: "0"
+                  - text: stars
+                - heading "Watchers" [level=3] [ref=e602]
+                - generic [ref=e604]:
+                  - strong [ref=e607]: "0"
+                  - text: watching
+                - heading "Forks" [level=3] [ref=e608]
+                - link [ref=e610] [cursor=pointer]:
+                  - /url: /rishabhkr-r111/vscode-browser-ai-bridge/forks
+                  - strong [ref=e614]: "0"
+                  - text: forks
+            - link "Report repository" [ref=e616] [cursor=pointer]:
+              - /url: /contact/report-content?content_url=https%3A%2F%2Fgithub.com%2Frishabhkr-r111%2Fvscode-browser-ai-bridge&report=rishabhkr-r111+%28user%29
+          - heading "Releases" [level=2] [ref=e618]
+          - heading "Packages" [level=2] [ref=e622]
+          - heading "Contributors" [level=2] [ref=e625]
+          - heading "Languages" [level=2] [ref=e628]
+  - contentinfo [ref=e631]:
+    - heading "Footer" [level=2] [ref=e632]
+    - generic [ref=e633]:
+      - generic [ref=e634]:
+        - link "GitHub Homepage" [ref=e635] [cursor=pointer]:
+          - /url: https://github.com
+        - generic [ref=e638]: © 2026 GitHub, Inc.
+      - navigation "Footer" [ref=e639]:
+        - heading "Footer navigation" [level=3] [ref=e640]
+        - list "Footer navigation" [ref=e641]:
+          - listitem [ref=e642]:
+            - link "Terms" [ref=e643] [cursor=pointer]:
+              - /url: https://docs.github.com/site-policy/github-terms/github-terms-of-service
+          - listitem [ref=e644]:
+            - link "Privacy" [ref=e645] [cursor=pointer]:
+              - /url: https://docs.github.com/site-policy/privacy-policies/github-privacy-statement
+          - listitem [ref=e646]:
+            - link "Security" [ref=e647] [cursor=pointer]:
+              - /url: https://github.com/security
+          - listitem [ref=e648]:
+            - link "Status" [ref=e649] [cursor=pointer]:
+              - /url: https://www.githubstatus.com/
+          - listitem [ref=e650]:
+            - link "Community" [ref=e651] [cursor=pointer]:
+              - /url: https://github.community/
+          - listitem [ref=e652]:
+            - link "Docs" [ref=e653] [cursor=pointer]:
+              - /url: https://docs.github.com/
+          - listitem [ref=e654]:
+            - link "Contact" [ref=e655] [cursor=pointer]:
+              - /url: https://support.github.com?tags=dotcom-footer
+          - listitem [ref=e656]:
+            - button "Manage cookies" [ref=e658] [cursor=pointer]
+          - listitem [ref=e659]:
+            - button "Do not share my personal information" [ref=e661] [cursor=pointer]

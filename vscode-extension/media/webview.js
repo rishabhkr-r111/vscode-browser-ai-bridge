@@ -26,6 +26,14 @@
   const clearChatBtn = document.getElementById('clearChatBtn');
   const attachMenuBtn = document.getElementById('attachMenuBtn');
   const contextMenu = document.getElementById('contextMenu');
+  const mcpMenuBtn = document.getElementById('mcpMenuBtn');
+  const mcpBadge = document.getElementById('mcpBadge');
+  const mcpMenu = document.getElementById('mcpMenu');
+  const mcpServersList = document.getElementById('mcpServersList');
+  const mcpReloadBtn = document.getElementById('mcpReloadBtn');
+  const mcpConfigBtn = document.getElementById('mcpConfigBtn');
+  const mcpAddPlaywrightBtn = document.getElementById('mcpAddPlaywrightBtn');
+  const mcpAddCustomBtn = document.getElementById('mcpAddCustomBtn');
 
   const assistantBubbles = new Map();
   const approvalCards = new Map();
@@ -329,7 +337,7 @@
     appendAssistantBubble(id, 'Sent results back to Gemini...');
   }
 
-  function appendApprovalCard(approvalId, round, maxRounds, hasWrites, items) {
+  function appendApprovalCard(approvalId, round, maxRounds, hasWrites, hasMcp, items) {
     clearEmptyState();
 
     const card = document.createElement('div');
@@ -337,18 +345,25 @@
     const itemsHtml = items
       .map((item) => {
         const diffBtn = item.canDiff
-          ? `<button class="inline-diff-btn" data-preview-approval="${escapeHtml(
-              approvalId
-            )}" data-preview-index="${item.index}">Diff</button>`
+          ? '<button class="inline-diff-btn" data-preview-approval="' +
+            escapeHtml(approvalId) +
+            '" data-preview-index="' +
+            String(item.index) +
+            '">Diff</button>'
           : '';
-        return `<li class="approval-item"><span>${escapeHtml(item.description)}</span>${diffBtn}</li>`;
+        return '<li class="approval-item"><span>' + escapeHtml(item.description) + '</span>' + diffBtn + '</li>';
       })
       .join('');
 
-    const title = hasWrites
-      ? `Review proposed file changes (Round ${round}/${maxRounds})`
-      : `Approve workspace read (Round ${round}/${maxRounds})`;
-    const approveLabel = hasWrites ? 'Approve & Apply' : 'Approve & Send';
+    const title =
+      hasWrites && hasMcp
+        ? 'Approve file edits & MCP tools (Round ' + round + '/' + maxRounds + ')'
+        : hasWrites
+        ? 'Review proposed file changes (Round ' + round + '/' + maxRounds + ')'
+        : hasMcp
+        ? 'Approve MCP tool call (Round ' + round + '/' + maxRounds + ')'
+        : 'Approve workspace read (Round ' + round + '/' + maxRounds + ')';
+    const approveLabel = hasWrites ? 'Approve & Apply' : hasMcp ? 'Approve & Run' : 'Approve & Send';
 
     card.innerHTML = `
       <div class="message-meta"><span class="message-author">${escapeHtml(title)}</span></div>
@@ -461,6 +476,7 @@
     showError('');
     setContextMenuOpen(false);
     setModeMenuOpen(false);
+    setMcpMenuOpen(false);
     vscode.postMessage({ type: 'sendPrompt', text });
     promptInput.value = '';
     autoResizeTextarea();
@@ -481,9 +497,86 @@
     }
   });
 
+  function setMcpMenuOpen(open) {
+    if (open) {
+      setContextMenuOpen(false);
+      setModeMenuOpen(false);
+    }
+    mcpMenu.classList.toggle('hidden', !open);
+    mcpMenuBtn.classList.toggle('is-active', open);
+    mcpMenuBtn.setAttribute('aria-expanded', String(open));
+  }
+
+  function renderMcpServers(servers) {
+    const list = Array.isArray(servers) ? servers : [];
+    const connectedServers = list.filter((s) => s.enabled && s.status === 'connected');
+    const totalTools = connectedServers.reduce((sum, s) => sum + (s.toolCount || 0), 0);
+
+    if (connectedServers.length > 0) {
+      mcpBadge.textContent = String(totalTools);
+      mcpBadge.classList.remove('hidden');
+      mcpMenuBtn.classList.add('has-active-mcp');
+      mcpMenuBtn.title = connectedServers.length + ' MCP server(s) connected (' + totalTools + ' tools)';
+    } else {
+      mcpBadge.textContent = '0';
+      mcpBadge.classList.add('hidden');
+      mcpMenuBtn.classList.remove('has-active-mcp');
+      mcpMenuBtn.title = 'Attach & manage MCP tool servers';
+    }
+
+    if (list.length === 0) {
+      mcpServersList.innerHTML =
+        '<div class="mcp-empty">No MCP servers configured. Add Playwright MCP below or create <code>.mcp.json</code> in your workspace.</div>';
+      return;
+    }
+
+    mcpServersList.innerHTML = list
+      .map((s) => {
+        const statusText =
+          s.status === 'connected'
+            ? s.transport + ' · ' + (s.toolCount || 0) + ' tools'
+            : s.status === 'connecting'
+            ? s.transport + ' · connecting...'
+            : s.status === 'error'
+            ? s.transport + ' · error'
+            : s.enabled
+            ? s.transport + ' · disconnected'
+            : s.transport + ' · off';
+        const retryBtn =
+          s.enabled && (s.status === 'error' || s.status === 'disconnected')
+            ? '<button class="mcp-ctrl-btn" data-mcp-reconnect="' + escapeHtml(s.name) + '">Retry</button>'
+            : '';
+        const toggleClass = s.enabled ? 'mcp-ctrl-btn is-on' : 'mcp-ctrl-btn';
+        const toggleLabel = s.enabled ? 'On' : 'Off';
+        const errHtml = s.error
+          ? '<div class="mcp-server-error">' + escapeHtml(s.error) + '</div>'
+          : '';
+        return (
+          '<div class="mcp-server-row">' +
+          '<div class="mcp-server-top">' +
+          '<div class="mcp-server-title-wrap">' +
+          '<span class="mcp-server-dot ' + escapeHtml(s.status) + '"></span>' +
+          '<span class="mcp-server-name" title="' + escapeHtml(s.name) + '">' + escapeHtml(s.name) + '</span>' +
+          '</div>' +
+          '<div class="mcp-server-controls">' +
+          retryBtn +
+          '<button class="' + toggleClass + '" data-mcp-toggle="' + escapeHtml(s.name) + '" data-mcp-next="' + String(!s.enabled) + '">' + toggleLabel + '</button>' +
+          '</div>' +
+          '</div>' +
+          '<div class="mcp-server-meta">' + escapeHtml(statusText) + '</div>' +
+          errHtml +
+          '</div>'
+        );
+      })
+      .join('');
+  }
+
   function setModeMenuOpen(open) {
     if (open) {
       setContextMenuOpen(false);
+      mcpMenu.classList.add('hidden');
+      mcpMenuBtn.classList.remove('is-active');
+      mcpMenuBtn.setAttribute('aria-expanded', 'false');
     }
     modeMenu.classList.toggle('hidden', !open);
     modeMenuBtn.classList.toggle('is-active', open);
@@ -507,13 +600,59 @@
     const willOpen = contextMenu.classList.contains('hidden');
     if (willOpen) {
       setModeMenuOpen(false);
+      setMcpMenuOpen(false);
     }
     setContextMenuOpen(willOpen);
+  });
+
+  mcpMenuBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setMcpMenuOpen(mcpMenu.classList.contains('hidden'));
   });
 
   modeMenuBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     setModeMenuOpen(modeMenu.classList.contains('hidden'));
+  });
+
+  mcpReloadBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    vscode.postMessage({ type: 'reloadMcpServers' });
+  });
+
+  mcpConfigBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setMcpMenuOpen(false);
+    vscode.postMessage({ type: 'openMcpConfig' });
+  });
+
+  mcpAddPlaywrightBtn.addEventListener('click', () => {
+    setMcpMenuOpen(false);
+    vscode.postMessage({ type: 'addMcpPreset', preset: 'playwright' });
+  });
+
+  mcpAddCustomBtn.addEventListener('click', () => {
+    setMcpMenuOpen(false);
+    vscode.postMessage({ type: 'addMcpServer' });
+  });
+
+  mcpServersList.addEventListener('click', (e) => {
+    const target = e.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (target.dataset.mcpToggle) {
+      vscode.postMessage({
+        type: 'toggleMcpServer',
+        serverName: target.dataset.mcpToggle,
+        enabled: target.dataset.mcpNext === 'true',
+      });
+      return;
+    }
+    if (target.dataset.mcpReconnect) {
+      vscode.postMessage({
+        type: 'reconnectMcpServer',
+        serverName: target.dataset.mcpReconnect,
+      });
+    }
   });
 
   document.addEventListener('click', (e) => {
@@ -523,12 +662,16 @@
     if (!modeMenu.classList.contains('hidden') && !modeMenu.contains(e.target)) {
       setModeMenuOpen(false);
     }
+    if (!mcpMenu.classList.contains('hidden') && !mcpMenu.contains(e.target)) {
+      setMcpMenuOpen(false);
+    }
   });
 
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       setContextMenuOpen(false);
       setModeMenuOpen(false);
+      setMcpMenuOpen(false);
     }
   });
 
@@ -657,6 +800,9 @@
           updateAgentModeUI(msg.mode);
         }
         break;
+      case 'mcpStateUpdated':
+        renderMcpServers(msg.servers || []);
+        break;
       case 'attachmentsUpdated':
         renderAttachments(msg.attachments || [], msg.totalChars || 0);
         break;
@@ -672,6 +818,7 @@
           msg.round,
           msg.maxRounds,
           Boolean(msg.hasWrites),
+          Boolean(msg.hasMcp),
           msg.items || []
         );
         break;

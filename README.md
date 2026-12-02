@@ -5,16 +5,17 @@
 ![VS Code](https://img.shields.io/badge/VS%20Code-%5E1.85.0-007ACC?style=for-the-badge)
 ![Chrome / Edge MV3](https://img.shields.io/badge/Chrome%20%2F%20Edge-MV3-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)
+![MCP](https://img.shields.io/badge/MCP-Stdio%20%26%20HTTP-10B981?style=for-the-badge)
 ![Node.js](https://img.shields.io/badge/Node.js-18%2B-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
 ![Local WebSocket](https://img.shields.io/badge/Local%20WebSocket-No%20API%20Key-111827?style=for-the-badge&logo=socketdotio&logoColor=white)
 
 </div>
 
-A local WebSocket bridge that connects a **VS Code sidebar chat** directly to an open **Google Gemini** (`https://gemini.google.com/`) tab in Chrome or Edge - no API key required.
+A local WebSocket bridge that connects a **VS Code sidebar chat** directly to an open **Google Gemini** (`https://gemini.google.com/`) tab in Chrome or Edge — no API key required.
 
-It supports streaming responses, sending editor selections or whole-project context, and an agentic read/write tool loop that lets Gemini inspect your workspace and propose file edits with native VS Code diff previews.
+It supports streaming responses, editor and whole-project context attachments, an agentic workspace read/write loop with native VS Code diff previews, and **Model Context Protocol (MCP)** tool servers (like **Playwright MCP**, Context7, Fetch, or any custom stdio/HTTP server) compatible with Claude Code and Codex configs.
 
-> **Why This Exists:** Carrier bundles (like Jio) unlock **Gemini 4 Neon** on the [gemini.google.com](https://gemini.google.com/) web app, but keep it locked out of Google Antigravity due to carrier bundle BS. Couldn't use it in Antigravity, so I built this bridge to bring the web app straight into VS Code - no API key or Antigravity entitlement required.
+> **Why This Exists:** Carrier bundles (like Jio) unlock **Gemini 4 Neon** on the [gemini.google.com](https://gemini.google.com/) web app, but keep it locked out of Google Antigravity due to carrier bundle BS. Couldn't use it in Antigravity, so I built this bridge to bring the web app straight into VS Code — no API key or Antigravity entitlement required.
 
 ---
 
@@ -25,12 +26,13 @@ VS Code Sidebar Chat (Webview)
         │
         ▼
 VS Code Extension (Local WebSocket Server on ws://127.0.0.1:8765)
-        │  (Authenticated via shared secret token)
-        ▼
+        ├──► MCP Client Manager (Stdio / Streamable HTTP) ──► Playwright, Context7, Custom MCP Servers
+        │
+        ▼  (Authenticated via shared secret token)
 Chrome / Edge MV3 Extension (background.js)
         │
         ▼
-Content Script (content.js / selectors.js) ──► [https://gemini.google.com/](https://gemini.google.com/)
+Content Script (content.js / selectors.js) ──► https://gemini.google.com/
 ```
 
 ---
@@ -39,8 +41,9 @@ Content Script (content.js / selectors.js) ──► [https://gemini.google.com/
 
 - **Sidebar Chat with Streaming:** Chat with Gemini directly inside VS Code's Activity Bar while responses stream in real time from your browser tab.
 - **Agentic Workspace Tools:** Gemini can read files, search symbols, list directories, and propose file creations, targeted edits, or deletions (`read_file`, `search`, `list_dir`, `edit_file`, `write_file`, `delete_file`).
-- **Diff Preview & Approval:** All proposed file mutations open in VS Code's built-in diff viewer for review before writing to disk (unless `autoApproveWrites` is explicitly enabled).
-- **Context Attachments:** Quickly send the current editor selection or attach your whole project (respecting size limits and exclude patterns).
+- **MCP Server Integration (Claude Code / Codex Compatible):** Attach any **stdio** or **Streamable HTTP** MCP server — including **Playwright MCP**, Context7, Fetch, GitHub, Postgres, or your own tools — via `.mcp.json`, `.vscode/mcp.json`, VS Code Settings, or the **MCP** menu in the sidebar composer.
+- **Diff Preview & Tool Approval:** Proposed file edits open in VS Code's built-in diff viewer before writing to disk, and MCP tool calls pause for approval before running (configurable via `autoApproveWrites` and `autoApproveMcp`).
+- **Context Attachments:** Quickly attach the active selection, active file, open editors, picked files, project tree, or whole project (respecting size limits and exclude patterns).
 - **Local-First Security:**
   - Binds to `127.0.0.1` by default, and the browser extension only allows loopback WebSocket URLs (`127.0.0.1`, `localhost`, `[::1]`).
   - Only accepts WebSocket connections from browser extension origins (rejects web pages and `file://`).
@@ -94,6 +97,60 @@ npm run watch:vscode
 
 ---
 
+## MCP Servers (Playwright & Custom Tools)
+
+Browser AI Bridge includes a built-in **Model Context Protocol (MCP)** client supporting both **stdio** (local processes via `npx`, `uvx`, `node`, `python`, etc.) and **Streamable HTTP** (JSON + SSE) servers.
+
+### Quick Setup from the Sidebar
+
+1. Click the **MCP** pill in the chat composer.
+2. Click **+ Playwright MCP** for one-click setup (`npx -y @playwright/mcp@latest`), or **+ Add MCP Server...** to pick a preset (Context7, Fetch) or enter a custom Stdio command / HTTP URL.
+3. Once connected, the **MCP** pill displays a green badge with the number of live tools available to Gemini. You can toggle servers **On/Off**, click **Retry** on errors, reload all servers (`↻`), or jump straight to `.mcp.json` (`{}`).
+
+### Config Files & Precedence
+
+Servers are discovered automatically and hot-reloaded on save from three locations (later sources override earlier ones by server name):
+
+1. **Global VS Code Settings:** `browserAiBridge.mcpServers`
+2. **VS Code Workspace Config:** `.vscode/mcp.json` (supports both `"servers"` and `"mcpServers"` keys)
+3. **Project Root Config:** `.mcp.json` (same format used by Claude Code / Cursor)
+
+Example `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": ["-y", "@playwright/mcp@latest"]
+    },
+    "context7": {
+      "command": "npx",
+      "args": ["-y", "@upstash/context7-mcp@latest"]
+    },
+    "remote-api": {
+      "url": "http://localhost:3000/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_TOKEN"
+      },
+      "timeoutMs": 45000
+    }
+  }
+}
+```
+
+Supported server options: `command`, `args`, `env`, `cwd` (for stdio), `url`, `headers` (for HTTP), plus optional `disabled` and `timeoutMs`.
+
+### MCP Commands & Permissions
+
+- **Command Palette:**
+  - `Browser AI Bridge: Add MCP Server`
+  - `Browser AI Bridge: Open .mcp.json Config`
+  - `Browser AI Bridge: Reload MCP Servers`
+- **Permissions:** Connected tools are automatically advertised to Gemini and executed via `mcp_call`. Every MCP call pauses for your approval (**Approve & Run**) unless you enable `browserAiBridge.autoApproveMcp` while in **Auto-Read** mode. Switching to **Chat Only** disables both workspace and MCP tools.
+
+---
+
 ## Configuration
 
 Configure these settings in VS Code under **Settings → Browser AI Bridge**:
@@ -105,8 +162,10 @@ Configure these settings in VS Code under **Settings → Browser AI Bridge**:
 | `browserAiBridge.authToken` | `""` | Shared secret token. Leave empty to auto-generate one on startup. |
 | `browserAiBridge.maxProjectChars` | `180000` | Maximum total characters packaged when attaching the whole project. |
 | `browserAiBridge.maxFileSizeKb` | `100` | Maximum individual file size (KB) eligible for whole-project context or agent reads. |
-| `browserAiBridge.maxAgentRounds` | `6` | Maximum consecutive tool-call rounds Gemini can perform per user turn. |
+| `browserAiBridge.maxAgentRounds` | `12` | Maximum consecutive tool-call rounds Gemini can perform per user turn. |
 | `browserAiBridge.autoApproveWrites` | `false` | Automatically apply `write_file`, `edit_file`, and `delete_file` calls without diff confirmation. |
+| `browserAiBridge.autoApproveMcp` | `false` | Automatically execute MCP tool calls without prompting for approval in Auto-Read mode. |
+| `browserAiBridge.mcpServers` | `{}` | Global MCP server definitions (stdio or HTTP URL). Merged with workspace `.mcp.json` and `.vscode/mcp.json`. |
 | `browserAiBridge.excludePatterns` | `node_modules`, `.git`, `dist`, `.env`, etc. | Directories, filenames, or simple wildcard globs excluded from workspace scanning and agent access. |
 
 ---
@@ -117,3 +176,4 @@ Configure these settings in VS Code under **Settings → Browser AI Bridge**:
 - **"Could not message Gemini tab"**: Refresh the `gemini.google.com` tab after installing or reloading the browser extension so `content.js` injects cleanly.
 - **Authentication rejected (code 4001)**: Re-run `Browser AI Bridge: Copy Auth Token` in VS Code and paste the updated token into the browser extension popup.
 - **Port already in use**: Change `browserAiBridge.port` in VS Code settings and update the WebSocket URL in the browser extension popup to match.
+- **MCP server shows an error or times out on first launch**: First-time `npx` / `uvx` downloads (such as `@playwright/mcp@latest`) can exceed the 30s default startup timeout; click **Retry** in the MCP popover once cached, or set a higher `"timeoutMs"` in `.mcp.json`. Make sure `npx` / `uvx` is on your system `PATH`.

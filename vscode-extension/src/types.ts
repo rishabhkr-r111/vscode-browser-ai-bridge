@@ -93,7 +93,8 @@ export type AgentToolAction =
   | 'list_dir'
   | 'write_file'
   | 'edit_file'
-  | 'delete_file';
+  | 'delete_file'
+  | 'mcp_call';
 
 export interface AgentToolRequest {
   action: AgentToolAction;
@@ -104,6 +105,40 @@ export interface AgentToolRequest {
   content?: string;
   search?: string;
   replace?: string;
+  server?: string;
+  tool?: string;
+  arguments?: Record<string, unknown>;
+}
+
+export interface McpServerConfig {
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  cwd?: string;
+  url?: string;
+  headers?: Record<string, string>;
+  disabled?: boolean;
+  timeoutMs?: number;
+}
+
+export type McpServerStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
+
+export interface McpToolDefinition {
+  server: string;
+  name: string;
+  description: string;
+  inputSchema?: Record<string, unknown>;
+}
+
+export interface McpServerState {
+  name: string;
+  transport: 'stdio' | 'http';
+  source: 'workspace' | 'settings';
+  enabled: boolean;
+  status: McpServerStatus;
+  toolCount: number;
+  tools: Array<{ name: string; description: string }>;
+  error: string | null;
 }
 
 export interface AgentToolCall {

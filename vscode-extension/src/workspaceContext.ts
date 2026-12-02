@@ -76,6 +76,7 @@ export class WorkspaceContext {
     maxFileSizeBytes: number;
     maxAgentRounds: number;
     autoApproveWrites: boolean;
+    autoApproveMcp: boolean;
     excludePatterns: string[];
   } {
     const cfg = vscode.workspace.getConfiguration('browserAiBridge');
@@ -83,6 +84,7 @@ export class WorkspaceContext {
     const maxFileSizeKb = cfg.get<number>('maxFileSizeKb', 100);
     const maxAgentRounds = cfg.get<number>('maxAgentRounds', 12);
     const autoApproveWrites = cfg.get<boolean>('autoApproveWrites', false);
+    const autoApproveMcp = cfg.get<boolean>('autoApproveMcp', false);
     const excludePatterns = cfg.get<string[]>('excludePatterns', [
       'node_modules',
       '.git',
@@ -106,6 +108,7 @@ export class WorkspaceContext {
       maxFileSizeBytes: Math.max(4, maxFileSizeKb) * 1024,
       maxAgentRounds: Math.max(1, Math.min(25, maxAgentRounds)),
       autoApproveWrites,
+      autoApproveMcp,
       excludePatterns,
     };
   }

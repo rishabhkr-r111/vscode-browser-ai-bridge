@@ -3,24 +3,28 @@ import { AgentLoop } from './agentLoop';
 import { BridgeServer } from './bridgeServer';
 import { ChatViewProvider } from './chatViewProvider';
 import { DiffContentProvider } from './diffProvider';
+import { McpManager } from './mcpManager';
 import { WorkspaceContext } from './workspaceContext';
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const bridgeServer = new BridgeServer(context);
   const diffProvider = new DiffContentProvider();
   const workspaceContext = new WorkspaceContext();
-  const agentLoop = new AgentLoop(workspaceContext);
+  const mcpManager = new McpManager();
+  const agentLoop = new AgentLoop(workspaceContext, mcpManager);
   const chatProvider = new ChatViewProvider(
     context.extensionUri,
     bridgeServer,
     diffProvider,
     workspaceContext,
-    agentLoop
+    agentLoop,
+    mcpManager
   );
 
   context.subscriptions.push(
     bridgeServer,
     diffProvider,
+    mcpManager,
     chatProvider,
     vscode.workspace.registerTextDocumentContentProvider(DiffContentProvider.scheme, diffProvider),
     vscode.window.registerWebviewViewProvider(ChatViewProvider.viewType, chatProvider, {
@@ -48,6 +52,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         `Browser AI Bridge restarted on ${bridgeServer.getState().wsUrl}.`
       );
     }),
+    vscode.commands.registerCommand('browserAiBridge.addMcpServer', async () => {
+      await mcpManager.addServerInteractive();
+    }),
+    vscode.commands.registerCommand('browserAiBridge.openMcpConfig', async () => {
+      await mcpManager.openConfigFile();
+    }),
+    vscode.commands.registerCommand('browserAiBridge.reloadMcpServers', async () => {
+      await mcpManager.reconnectAll();
+      vscode.window.showInformationMessage('Browser AI Bridge: Reloaded MCP servers.');
+    }),
     vscode.workspace.onDidChangeConfiguration(async (event) => {
       if (
         event.affectsConfiguration('browserAiBridge.host') ||
@@ -60,6 +74,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   );
 
   await bridgeServer.start();
+  void mcpManager.initialize();
 }
 
 export function deactivate(): void {
