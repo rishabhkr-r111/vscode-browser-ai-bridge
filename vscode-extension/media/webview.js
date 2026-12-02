@@ -12,7 +12,14 @@
   const scrollBottomBtn = document.getElementById('scrollBottomBtn');
   const attachmentsList = document.getElementById('attachmentsList');
   const contextBudget = document.getElementById('contextBudget');
-  const agentModeSelect = document.getElementById('agentModeSelect');
+  const modeMenuBtn = document.getElementById('modeMenuBtn');
+  const agentModeLabel = document.getElementById('agentModeLabel');
+  const modeMenu = document.getElementById('modeMenu');
+  const AGENT_MODE_LABELS = {
+    auto: 'Auto-Read',
+    ask: 'Ask All',
+    off: 'Chat Only',
+  };
   const promptInput = document.getElementById('promptInput');
   const sendBtn = document.getElementById('sendBtn');
   const copyTokenBtn = document.getElementById('copyTokenBtn');
@@ -453,6 +460,7 @@
     }
     showError('');
     setContextMenuOpen(false);
+    setModeMenuOpen(false);
     vscode.postMessage({ type: 'sendPrompt', text });
     promptInput.value = '';
     autoResizeTextarea();
@@ -473,14 +481,54 @@
     }
   });
 
+  function setModeMenuOpen(open) {
+    if (open) {
+      setContextMenuOpen(false);
+    }
+    modeMenu.classList.toggle('hidden', !open);
+    modeMenuBtn.classList.toggle('is-active', open);
+    modeMenuBtn.setAttribute('aria-expanded', String(open));
+  }
+
+  function updateAgentModeUI(mode) {
+    if (!AGENT_MODE_LABELS[mode]) {
+      return;
+    }
+    agentModeLabel.textContent = AGENT_MODE_LABELS[mode];
+    modeMenu.querySelectorAll('.mode-menu-item').forEach((btn) => {
+      const isSelected = btn.getAttribute('data-mode') === mode;
+      btn.classList.toggle('is-selected', isSelected);
+      btn.setAttribute('aria-checked', String(isSelected));
+    });
+  }
+
   attachMenuBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    setContextMenuOpen(contextMenu.classList.contains('hidden'));
+    const willOpen = contextMenu.classList.contains('hidden');
+    if (willOpen) {
+      setModeMenuOpen(false);
+    }
+    setContextMenuOpen(willOpen);
+  });
+
+  modeMenuBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    setModeMenuOpen(modeMenu.classList.contains('hidden'));
   });
 
   document.addEventListener('click', (e) => {
     if (!contextMenu.classList.contains('hidden') && !contextMenu.contains(e.target)) {
       setContextMenuOpen(false);
+    }
+    if (!modeMenu.classList.contains('hidden') && !modeMenu.contains(e.target)) {
+      setModeMenuOpen(false);
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      setContextMenuOpen(false);
+      setModeMenuOpen(false);
     }
   });
 
@@ -493,8 +541,14 @@
     });
   });
 
-  agentModeSelect.addEventListener('change', () => {
-    vscode.postMessage({ type: 'setAgentMode', agentMode: agentModeSelect.value });
+  modeMenu.querySelectorAll('.mode-menu-item').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const mode = btn.getAttribute('data-mode');
+      updateAgentModeUI(mode);
+      setModeMenuOpen(false);
+      vscode.postMessage({ type: 'setAgentMode', agentMode: mode });
+      promptInput.focus();
+    });
   });
 
   dismissErrorBtn.addEventListener('click', () => showError(''));
@@ -600,7 +654,7 @@
         break;
       case 'agentModeUpdated':
         if (msg.mode) {
-          agentModeSelect.value = msg.mode;
+          updateAgentModeUI(msg.mode);
         }
         break;
       case 'attachmentsUpdated':

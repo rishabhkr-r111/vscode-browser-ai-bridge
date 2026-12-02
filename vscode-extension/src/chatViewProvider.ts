@@ -860,6 +860,37 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
         </button>
       </div>
 
+      <div id="modeMenu" class="context-popover mode-popover hidden" role="menu" aria-label="Agent permissions">
+        <div class="context-popover-header">Agent Permissions</div>
+        <button class="context-menu-item mode-menu-item is-selected" data-mode="auto" role="menuitemradio" aria-checked="true">
+          <div class="mode-item-header">
+            <span class="menu-item-title">Auto-Read</span>
+            <svg class="icon mode-check-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3.5 8.5L6.5 11.5L12.5 4.5" />
+            </svg>
+          </div>
+          <span class="menu-item-desc">Read &amp; search automatically, ask before edits</span>
+        </button>
+        <button class="context-menu-item mode-menu-item" data-mode="ask" role="menuitemradio" aria-checked="false">
+          <div class="mode-item-header">
+            <span class="menu-item-title">Ask All</span>
+            <svg class="icon mode-check-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3.5 8.5L6.5 11.5L12.5 4.5" />
+            </svg>
+          </div>
+          <span class="menu-item-desc">Approve every file read, search, and edit</span>
+        </button>
+        <button class="context-menu-item mode-menu-item" data-mode="off" role="menuitemradio" aria-checked="false">
+          <div class="mode-item-header">
+            <span class="menu-item-title">Chat Only</span>
+            <svg class="icon mode-check-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3.5 8.5L6.5 11.5L12.5 4.5" />
+            </svg>
+          </div>
+          <span class="menu-item-desc">Disable workspace tools and file access</span>
+        </button>
+      </div>
+
       <div class="composer-box">
         <div id="attachmentsList" class="attachments-list hidden"></div>
 
@@ -885,16 +916,18 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
               <span>Context</span>
             </button>
 
-            <label class="mode-select-pill" title="Workspace agent permissions">
-              <select id="agentModeSelect" class="agent-select" aria-label="Agent Mode">
-                <option value="auto" selected>Auto-Read</option>
-                <option value="ask">Ask All</option>
-                <option value="off">Chat Only</option>
-              </select>
+            <button
+              id="modeMenuBtn"
+              class="composer-pill-btn mode-select-pill"
+              title="Workspace agent permissions"
+              aria-haspopup="true"
+              aria-expanded="false"
+            >
+              <span id="agentModeLabel">Auto-Read</span>
               <svg class="icon chevron-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M4.5 6.5L8 10l3.5-3.5" />
               </svg>
-            </label>
+            </button>
 
             <span id="contextBudget" class="context-budget hidden"></span>
           </div>
