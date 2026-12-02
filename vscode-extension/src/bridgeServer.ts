@@ -132,28 +132,35 @@ export class BridgeServer implements vscode.Disposable {
       return configured;
     }
 
-    const stored = this.context.globalState.get<string>('browserAiBridge.generatedToken');
-    if (stored && stored.trim().length > 0) {
-      return stored;
+    const secretKey = 'browserAiBridge.generatedToken';
+    const secretStored = (await this.context.secrets.get(secretKey))?.trim();
+    if (secretStored && secretStored.length > 0) {
+      return secretStored;
+    }
+
+    // Migrate any legacy globalState token into VS Code SecretStorage
+    const legacyStored = this.context.globalState.get<string>(secretKey)?.trim();
+    if (legacyStored && legacyStored.length > 0) {
+      await this.context.secrets.store(secretKey, legacyStored);
+      await this.context.globalState.update(secretKey, undefined);
+      return legacyStored;
     }
 
     const generated = crypto.randomBytes(24).toString('hex');
-    await this.context.globalState.update('browserAiBridge.generatedToken', generated);
-
-    try {
-      await config.update('authToken', generated, vscode.ConfigurationTarget.Global);
-    } catch {
-      // Fallback to globalState if settings cannot be written
-    }
-
+    await this.context.secrets.store(secretKey, generated);
     return generated;
   }
 
   private handleConnection(ws: WebSocket, req: IncomingMessage): void {
-    // Reject connections originating from arbitrary web pages
-    const origin = (req.headers.origin || '').toLowerCase();
-    if (origin && (origin.startsWith('http://') || origin.startsWith('https://'))) {
-      ws.close(4003, 'Web origins are forbidden');
+    // Only permit browser extension origins; reject web pages, file://, null, etc.
+    const origin = (req.headers.origin || '').trim().toLowerCase();
+    const isAllowedExtensionOrigin =
+      origin.startsWith('chrome-extension://') ||
+      origin.startsWith('moz-extension://') ||
+      origin.startsWith('safari-web-extension://') ||
+      origin.startsWith('extension://');
+    if (origin && !isAllowedExtensionOrigin) {
+      ws.close(4003, 'Origin is forbidden');
       return;
     }
 

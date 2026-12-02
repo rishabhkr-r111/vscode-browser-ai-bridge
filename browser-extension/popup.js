@@ -64,9 +64,27 @@ document.addEventListener('DOMContentLoaded', async () => {
     toggleTokenBtn.textContent = isPassword ? 'Hide' : 'Show';
   });
 
+  function isLoopbackWsUrl(rawUrl) {
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') {
+        return false;
+      }
+      const host = parsed.hostname.toLowerCase();
+      return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+    } catch {
+      return false;
+    }
+  }
+
   saveConnectBtn.addEventListener('click', async () => {
+    const targetUrl = wsUrlInput.value.trim() || 'ws://127.0.0.1:8765';
+    if (!isLoopbackWsUrl(targetUrl)) {
+      showToast('Only local loopback ws:// URLs are allowed (127.0.0.1 / localhost).');
+      return;
+    }
     await chrome.storage.local.set({
-      wsUrl: wsUrlInput.value.trim() || 'ws://127.0.0.1:8765',
+      wsUrl: targetUrl,
       authToken: authTokenInput.value.trim(),
     });
     chrome.runtime.sendMessage({ type: 'reconnect_bridge' }, () => {

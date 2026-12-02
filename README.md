@@ -42,9 +42,10 @@ Content Script (content.js / selectors.js) ──► [https://gemini.google.com/
 - **Diff Preview & Approval:** All proposed file mutations open in VS Code's built-in diff viewer for review before writing to disk (unless `autoApproveWrites` is explicitly enabled).
 - **Context Attachments:** Quickly send the current editor selection or attach your whole project (respecting size limits and exclude patterns).
 - **Local-First Security:**
-  - Binds to `127.0.0.1` by default.
-  - Rejects WebSocket connections originating from `http://` or `https://` web pages.
-  - Requires a 48-character hex shared secret token (auto-generated on first startup).
+  - Binds to `127.0.0.1` by default, and the browser extension only allows loopback WebSocket URLs (`127.0.0.1`, `localhost`, `[::1]`).
+  - Only accepts WebSocket connections from browser extension origins (rejects web pages and `file://`).
+  - Auto-generates a 48-character hex shared secret token stored in VS Code SecretStorage (not written to `settings.json`).
+  - Enforces symlink-safe workspace containment and `.gitignore` / secret-file exclusions; switch agent permissions from **Auto-Read** to **Ask All** when working in untrusted repositories.
 
 ---
 

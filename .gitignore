@@ -1,4 +1,9 @@
 node_modules/
 vscode-extension/out/
 vscode-extension/*.vsix
+vscode-extension/.vscode-test/
+.env
+.env.*
+*.log
 .DS_Store
+Thumbs.db

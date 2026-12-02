@@ -3,6 +3,7 @@
   "displayName": "Browser AI Bridge",
   "description": "Sidebar chat bridging VS Code to an open Gemini browser tab over local WebSockets.",
   "version": "1.2.0",
+  "license": "MIT",
   "publisher": "local-dev",
   "engines": {
     "vscode": "^1.85.0"
@@ -76,7 +77,7 @@
         "browserAiBridge.authToken": {
           "type": "string",
           "default": "",
-          "description": "Shared secret token required by the browser extension. Leave empty to auto-generate one on startup."
+          "description": "Optional manual override for the shared secret token. Leave empty to auto-generate and store it securely in VS Code SecretStorage."
         },
         "browserAiBridge.maxProjectChars": {
           "type": "number",
@@ -120,8 +121,14 @@
             "pnpm-lock.yaml",
             ".env",
             ".env.*",
+            ".npmrc",
+            ".netrc",
             "*.pem",
-            "*.key"
+            "*.key",
+            "*.p12",
+            "*.pfx",
+            "id_rsa*",
+            "id_ed25519*"
           ],
           "description": "Directory names, file names, or simple wildcard globs excluded from workspace scanning and agent access."
         }

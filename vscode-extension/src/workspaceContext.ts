@@ -91,6 +91,14 @@ export class WorkspaceContext {
       'build',
       '.env',
       '.env.*',
+      '.npmrc',
+      '.netrc',
+      '*.pem',
+      '*.key',
+      '*.p12',
+      '*.pfx',
+      'id_rsa*',
+      'id_ed25519*',
     ]);
 
     return {
@@ -636,7 +644,7 @@ export class WorkspaceContext {
 
     const resolved = normalizedRel ? path.resolve(root, normalizedRel) : root;
 
-    if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+    if (!this.isInsideRoot(root, resolved, true)) {
       return { ok: false, entries: [], error: 'Access denied: path outside workspace.' };
     }
 
@@ -644,12 +652,38 @@ export class WorkspaceContext {
       return { ok: false, entries: [], error: `Directory not found: ${normalizedRel || '.'}` };
     }
 
+    const realRoot = this.getRealRoot(root);
+    let realDir: string;
+    try {
+      realDir = fs.realpathSync(resolved);
+    } catch {
+      return { ok: false, entries: [], error: 'Access denied: unable to resolve directory path.' };
+    }
+
+    if (!this.isInsideRoot(realRoot, realDir, true)) {
+      return { ok: false, entries: [], error: 'Access denied: directory resolves outside workspace.' };
+    }
+
+    const canonicalRel = path.relative(root, resolved).replace(/\\/g, '/');
+    const realRel = path.relative(realRoot, realDir).replace(/\\/g, '/');
     const matchers = this.buildIgnoreMatchers(root);
-    const dirEntries = fs.readdirSync(resolved, { withFileTypes: true });
+
+    if (
+      canonicalRel &&
+      (this.isIgnored(canonicalRel, path.basename(canonicalRel), true, matchers) ||
+        (realRel && this.isIgnored(realRel, path.basename(realRel), true, matchers)))
+    ) {
+      return { ok: false, entries: [], error: 'Access denied: directory matches workspace exclude patterns.' };
+    }
+
+    const dirEntries = fs.readdirSync(realDir, { withFileTypes: true });
     const out: string[] = [];
 
     for (const entry of dirEntries) {
-      const childRel = normalizedRel ? `${normalizedRel}/${entry.name}` : entry.name;
+      if (entry.isSymbolicLink()) {
+        continue;
+      }
+      const childRel = canonicalRel ? `${canonicalRel}/${entry.name}` : entry.name;
       if (this.isIgnored(childRel, entry.name, entry.isDirectory(), matchers)) {
         continue;
       }
@@ -714,6 +748,49 @@ export class WorkspaceContext {
     return EXT_TO_LANG[ext] || 'text';
   }
 
+  private getRealRoot(root: string): string {
+    try {
+      return fs.realpathSync(root);
+    } catch {
+      return path.resolve(root);
+    }
+  }
+
+  private isInsideRoot(rootPath: string, candidatePath: string, allowEqual: boolean): boolean {
+    const normalize = (p: string): string =>
+      process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p);
+    const normRoot = normalize(rootPath);
+    const normCandidate = normalize(candidatePath);
+    if (normCandidate === normRoot) {
+      return allowEqual;
+    }
+    const prefix = normRoot.endsWith(path.sep) ? normRoot : normRoot + path.sep;
+    return normCandidate.startsWith(prefix);
+  }
+
+  private resolveRealPathForTarget(targetPath: string): string | null {
+    const missingSegments: string[] = [];
+    let current = targetPath;
+
+    while (!fs.existsSync(current)) {
+      const parent = path.dirname(current);
+      if (parent === current) {
+        return null;
+      }
+      missingSegments.unshift(path.basename(current));
+      current = parent;
+    }
+
+    try {
+      const realExisting = fs.realpathSync(current);
+      return missingSegments.length > 0
+        ? path.join(realExisting, ...missingSegments)
+        : realExisting;
+    } catch {
+      return null;
+    }
+  }
+
   private resolveSafeWorkspacePath(
     rawRelPath: string
   ): { ok: boolean; relPath: string; fullPath: string; error?: string } {
@@ -732,7 +809,7 @@ export class WorkspaceContext {
     }
 
     const resolved = path.resolve(root, normalizedRel);
-    if (resolved === root || !resolved.startsWith(root + path.sep)) {
+    if (!this.isInsideRoot(root, resolved, false)) {
       return {
         ok: false,
         relPath: normalizedRel,
@@ -741,17 +818,33 @@ export class WorkspaceContext {
       };
     }
 
-    const matchers = this.buildIgnoreMatchers(root);
-    if (this.isIgnored(normalizedRel, path.basename(normalizedRel), false, matchers)) {
+    const realRoot = this.getRealRoot(root);
+    const realTarget = this.resolveRealPathForTarget(resolved);
+    if (!realTarget || !this.isInsideRoot(realRoot, realTarget, false)) {
       return {
         ok: false,
         relPath: normalizedRel,
         fullPath: resolved,
+        error: 'Access denied: path or symlink resolves outside workspace root.',
+      };
+    }
+
+    const canonicalRel = path.relative(root, resolved).replace(/\\/g, '/');
+    const realRel = path.relative(realRoot, realTarget).replace(/\\/g, '/');
+    const matchers = this.buildIgnoreMatchers(root);
+    if (
+      this.isIgnored(canonicalRel, path.basename(canonicalRel), false, matchers) ||
+      this.isIgnored(realRel, path.basename(realRel), false, matchers)
+    ) {
+      return {
+        ok: false,
+        relPath: canonicalRel,
+        fullPath: realTarget,
         error: 'Access denied: file matches workspace exclude/secret patterns.',
       };
     }
 
-    return { ok: true, relPath: normalizedRel, fullPath: resolved };
+    return { ok: true, relPath: canonicalRel, fullPath: realTarget };
   }
 
   private applySearchReplace(
@@ -870,7 +963,8 @@ export class WorkspaceContext {
   }
 
   private isIgnored(relPath: string, baseName: string, _isDir: boolean, matchers: RegExp[]): boolean {
-    if (baseName === '.git') {
+    const segments = relPath.split('/').filter(Boolean);
+    if (baseName === '.git' || segments.includes('.git')) {
       return true;
     }
     return matchers.some((re) => re.test(relPath) || re.test(baseName));

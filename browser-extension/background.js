@@ -12,6 +12,19 @@ let currentConfig = {
   authToken: '',
 };
 
+function isLoopbackWsUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') {
+      return false;
+    }
+    const host = parsed.hostname.toLowerCase();
+    return host === '127.0.0.1' || host === 'localhost' || host === '::1' || host === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
 async function loadConfig() {
   const stored = await chrome.storage.local.get(['wsUrl', 'authToken']);
   currentConfig = {
@@ -101,6 +114,11 @@ async function connectWebSocket(forceReset = false) {
 
   if (!currentConfig.authToken) {
     lastError = 'Auth token missing. Paste the token from VS Code.';
+    return;
+  }
+
+  if (!isLoopbackWsUrl(currentConfig.wsUrl)) {
+    lastError = 'Blocked non-local WebSocket URL. Only ws://127.0.0.1, localhost, or [::1] are permitted.';
     return;
   }
 
