@@ -12,9 +12,9 @@ const DEFAULT_GEMINI_SELECTORS = Object.freeze({
   ].join(', '),
 
   sendButton: [
-    'button.send-button',
+    'button.send-button:not(.stop)',
     'button[aria-label="Send message"]',
-    'button[aria-label*="Send" i]',
+    'button[aria-label*="Send" i]:not([aria-label*="Stop" i])',
     'button[data-test-id="send-button"]'
   ].join(', '),
 
@@ -25,10 +25,8 @@ const DEFAULT_GEMINI_SELECTORS = Object.freeze({
   ].join(', '),
 
   responseItem: [
-    'model-response message-content .markdown',
-    'model-response .model-response-text',
-    'model-response message-content',
-    'response-container .markdown'
+    'model-response',
+    'response-container'
   ].join(', '),
 
   stopButton: [

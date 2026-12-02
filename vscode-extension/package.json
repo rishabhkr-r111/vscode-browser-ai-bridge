@@ -91,7 +91,7 @@
         },
         "browserAiBridge.maxAgentRounds": {
           "type": "number",
-          "default": 6,
+          "default": 12,
           "description": "Maximum consecutive tool-call rounds Gemini can perform per user turn."
         },
         "browserAiBridge.autoApproveWrites": {

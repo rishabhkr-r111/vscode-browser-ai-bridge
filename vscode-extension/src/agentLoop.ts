@@ -64,6 +64,8 @@ export class AgentLoop {
       return { status: 'none' };
     }
 
+    const toolJsonKeyRegex = /"bridge_tool_call"\s*:/;
+    let sawToolJsonCandidate = false;
     let lastJsonError: string | null = null;
 
     // 1. Match code fences with 3 or more backticks (using backreference \1)
@@ -72,9 +74,10 @@ export class AgentLoop {
 
     while ((match = fenceRegex.exec(markdown)) !== null) {
       const candidate = match[2].trim();
-      if (!candidate.includes('bridge_tool_call')) {
+      if (!toolJsonKeyRegex.test(candidate)) {
         continue;
       }
+      sawToolJsonCandidate = true;
       const attempt = this.tryParseToolPayload(candidate);
       if (attempt.ok) {
         return { status: 'ok', toolCall: attempt.toolCall };
@@ -110,7 +113,8 @@ export class AgentLoop {
           depth--;
           if (depth === 0) {
             const candidate = markdown.slice(i, j + 1);
-            if (candidate.includes('bridge_tool_call')) {
+            if (toolJsonKeyRegex.test(candidate)) {
+              sawToolJsonCandidate = true;
               const attempt = this.tryParseToolPayload(candidate);
               if (attempt.ok) {
                 return { status: 'ok', toolCall: attempt.toolCall };
@@ -121,6 +125,12 @@ export class AgentLoop {
           }
         }
       }
+    }
+
+    // Avoid false-positive parse errors when prose merely mentions bridge_tool_call
+    const looksLikeTruncatedToolJson = /\{[\s\S]*"bridge_tool_call"\s*:/.test(markdown);
+    if (!sawToolJsonCandidate && !looksLikeTruncatedToolJson) {
+      return { status: 'none' };
     }
 
     return {

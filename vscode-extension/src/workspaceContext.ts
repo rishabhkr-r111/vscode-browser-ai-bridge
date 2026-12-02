@@ -81,7 +81,7 @@ export class WorkspaceContext {
     const cfg = vscode.workspace.getConfiguration('browserAiBridge');
     const maxProjectChars = cfg.get<number>('maxProjectChars', 180000);
     const maxFileSizeKb = cfg.get<number>('maxFileSizeKb', 100);
-    const maxAgentRounds = cfg.get<number>('maxAgentRounds', 6);
+    const maxAgentRounds = cfg.get<number>('maxAgentRounds', 12);
     const autoApproveWrites = cfg.get<boolean>('autoApproveWrites', false);
     const excludePatterns = cfg.get<string[]>('excludePatterns', [
       'node_modules',
@@ -104,7 +104,7 @@ export class WorkspaceContext {
     return {
       maxProjectChars: Math.max(10000, maxProjectChars),
       maxFileSizeBytes: Math.max(4, maxFileSizeKb) * 1024,
-      maxAgentRounds: Math.max(1, Math.min(15, maxAgentRounds)),
+      maxAgentRounds: Math.max(1, Math.min(25, maxAgentRounds)),
       autoApproveWrites,
       excludePatterns,
     };

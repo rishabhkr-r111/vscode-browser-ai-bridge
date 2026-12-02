@@ -54,6 +54,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
   private sentProjectTreeInSession = false;
   private activeTurnAgentRounds = 0;
   private activeTurnParseRetries = 0;
+  private activePromptId: string | null = null;
+  private activePromptLastText = '';
+  private responseWatchdogTimer: NodeJS.Timeout | undefined;
   private readonly pendingApprovals = new Map<string, PendingApproval>();
   private readonly disposables: vscode.Disposable[] = [];
 
@@ -76,6 +79,10 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
         this.postToWebview({ type: 'bridgeState', state });
       }),
       this.bridgeServer.onStreamChunk((chunk) => {
+        if (this.activePromptId === chunk.id) {
+          this.activePromptLastText = chunk.text;
+          this.armResponseWatchdog(chunk.id);
+        }
         this.postToWebview({
           type: 'streamChunk',
           id: chunk.id,
@@ -135,9 +142,43 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
   }
 
   public dispose(): void {
+    this.clearResponseWatchdog();
     for (const d of this.disposables) {
       d.dispose();
     }
+  }
+
+  private armResponseWatchdog(promptId: string, timeoutMs = 150000): void {
+    this.clearResponseWatchdog();
+    this.activePromptId = promptId;
+    this.responseWatchdogTimer = setTimeout(() => {
+      if (this.activePromptId !== promptId) {
+        return;
+      }
+      const partial = this.activePromptLastText;
+      this.clearResponseWatchdog();
+      const timeoutNotice =
+        'Timed out waiting for Gemini to finish responding. Check the Gemini browser tab and retry or click New Chat.';
+      this.postToWebview({
+        type: 'streamDone',
+        id: promptId,
+        text: partial ? `${partial}\n\n_${timeoutNotice}_` : `_${timeoutNotice}_`,
+        done: true,
+      });
+      this.postToWebview({
+        type: 'error',
+        message: timeoutNotice,
+      });
+    }, timeoutMs);
+  }
+
+  private clearResponseWatchdog(): void {
+    if (this.responseWatchdogTimer) {
+      clearTimeout(this.responseWatchdogTimer);
+      this.responseWatchdogTimer = undefined;
+    }
+    this.activePromptId = null;
+    this.activePromptLastText = '';
   }
 
   private async handleWebviewMessage(msg: WebviewIncomingMessage): Promise<void> {
@@ -217,6 +258,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
         break;
 
       case 'clearChat':
+        this.clearResponseWatchdog();
         this.attachments = [];
         this.sentProjectTreeInSession = false;
         this.activeTurnAgentRounds = 0;
@@ -550,6 +592,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       return;
     }
 
+    this.activePromptLastText = '';
+    this.armResponseWatchdog(id);
+
     const summaryTags = this.attachments.map((a) => a.label);
     this.postToWebview({
       type: 'promptDispatched',
@@ -563,6 +608,10 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
   }
 
   private async handleStreamDone(done: StreamDoneMessage): Promise<void> {
+    if (this.activePromptId === done.id) {
+      this.clearResponseWatchdog();
+    }
+
     this.postToWebview({
       type: 'streamDone',
       id: done.id,
@@ -584,10 +633,10 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
     if (parseResult.status === 'error') {
       if (this.activeTurnParseRetries < 2 && this.activeTurnAgentRounds < maxAgentRounds) {
         this.activeTurnParseRetries += 1;
-        this.activeTurnAgentRounds += 1;
+        const displayRound = Math.min(this.activeTurnAgentRounds + 1, maxAgentRounds);
         const recoveryText = this.agentLoop.formatParseErrorRecovery(
           parseResult.error,
-          this.activeTurnAgentRounds,
+          displayRound,
           maxAgentRounds
         );
         const retryId = crypto.randomUUID();
@@ -599,15 +648,17 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
             contextFiles: [],
           })
         ) {
+          this.activePromptLastText = '';
+          this.armResponseWatchdog(retryId);
           this.postToWebview({
             type: 'toolActivityDispatched',
             id: retryId,
-            round: this.activeTurnAgentRounds,
+            round: displayRound,
             maxRounds: maxAgentRounds,
             summaries: [
               {
                 ok: false,
-                text: `Tool JSON failed to parse (${parseResult.error}). Asked Gemini to retry 1 file at a time.`,
+                text: `Tool JSON failed to parse (${parseResult.error}). Asked Gemini to retry 1 file at a time (retry ${this.activeTurnParseRetries}/2).`,
               },
             ],
           });
@@ -700,6 +751,9 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
       });
       return;
     }
+
+    this.activePromptLastText = '';
+    this.armResponseWatchdog(nextId);
 
     this.postToWebview({
       type: 'toolActivityDispatched',

@@ -228,22 +228,52 @@
     return await injectLineByLine(inputEl, normalizedText);
   }
 
-  async function waitForEnabledSendButton(selectorList, timeoutMs = 2500) {
+  function isStopButtonElement(el) {
+    if (!el) return false;
+    const aria = (el.getAttribute('aria-label') || '').toLowerCase();
+    const title = (el.getAttribute('title') || '').toLowerCase();
+    return (
+      el.classList.contains('stop') ||
+      el.classList.contains('stop-button') ||
+      aria.includes('stop') ||
+      title.includes('stop')
+    );
+  }
+
+  async function waitForNotStreaming(selectors, timeoutMs = 8000) {
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
-      const btn = queryFirstVisible(selectorList);
-      if (btn) {
-        const disabled =
-          btn.disabled ||
-          btn.getAttribute('aria-disabled') === 'true' ||
-          btn.classList.contains('disabled');
-        if (!disabled) {
-          return btn;
-        }
+      if (!isStopIndicatorVisible(selectors)) {
+        return true;
       }
-      await sleep(50);
+      await sleep(150);
     }
-    return queryFirstVisible(selectorList);
+    return !isStopIndicatorVisible(selectors);
+  }
+
+  async function waitForEnabledSendButton(selectorList, timeoutMs = 3000) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      let matches = [];
+      try {
+        matches = Array.from(document.querySelectorAll(selectorList));
+      } catch {
+        matches = [];
+      }
+      const btn = matches.find((el) => {
+        if (!isVisible(el) || isStopButtonElement(el)) return false;
+        const disabled =
+          el.disabled ||
+          el.getAttribute('aria-disabled') === 'true' ||
+          el.classList.contains('disabled');
+        return !disabled;
+      });
+      if (btn) {
+        return btn;
+      }
+      await sleep(60);
+    }
+    return null;
   }
 
   function extractCodeBlockMarkdown(node) {
@@ -377,16 +407,39 @@
 
   function getResponseNodes(selectors) {
     try {
-      return Array.from(document.querySelectorAll(selectors.responseItem));
+      const raw = Array.from(document.querySelectorAll(selectors.responseItem));
+      // Deduplicate nested matches if custom selectors overlap parent and child elements
+      return raw.filter((el) => !raw.some((other) => other !== el && other.contains(el)));
     } catch {
       return [];
     }
   }
 
+  function getResponseContentElement(node) {
+    if (!node) return null;
+    return (
+      node.querySelector('message-content .markdown') ||
+      node.querySelector('.model-response-text') ||
+      node.querySelector('.markdown') ||
+      node.querySelector('message-content') ||
+      node
+    );
+  }
+
   function hasUnclosedToolJson(text) {
     if (!text || !text.includes('bridge_tool_call')) return false;
-    const start = text.indexOf('{');
+
+    // Check for an unclosed markdown code fence containing bridge_tool_call
+    const fenceMatches = text.match(/`{3,}/g);
+    if (fenceMatches && fenceMatches.length % 2 === 1) {
+      return true;
+    }
+
+    // Inspect the last occurrence of bridge_tool_call and verify its enclosing JSON object is closed
+    const lastKeyIdx = text.lastIndexOf('bridge_tool_call');
+    const start = text.lastIndexOf('{', lastKeyIdx);
     if (start === -1) return false;
+
     let depth = 0;
     let inString = false;
     let escaped = false;
@@ -452,7 +505,8 @@
         const currentNodes = getResponseNodes(selectors);
         const finalNode =
           currentNodes.length > previousCount ? currentNodes[currentNodes.length - 1] : null;
-        const finalText = finalNode ? extractCleanMarkdown(finalNode) : latestText;
+        const finalContentEl = getResponseContentElement(finalNode);
+        const finalText = finalContentEl ? extractCleanMarkdown(finalContentEl) : latestText;
 
         if (finalText && finalText !== latestText) {
           latestText = finalText;
@@ -481,7 +535,8 @@
 
       let contentChanged = false;
       if (targetNode) {
-        const extracted = extractCleanMarkdown(targetNode);
+        const contentEl = getResponseContentElement(targetNode);
+        const extracted = contentEl ? extractCleanMarkdown(contentEl) : '';
         if (extracted && extracted !== latestText) {
           latestText = extracted;
           contentChanged = true;
@@ -554,6 +609,7 @@
       return;
     }
 
+    await waitForNotStreaming(selectors, 8000);
     const previousCount = getResponseNodes(selectors).length;
     const promptText = promptMsg.text || '';
 
@@ -573,8 +629,11 @@
       return;
     }
 
-    const sendBtn = await waitForEnabledSendButton(selectors.sendButton, 2500);
-    if (!sendBtn) {
+    const sendBtn = await waitForEnabledSendButton(selectors.sendButton, 3000);
+    if (sendBtn) {
+      sendBtn.click();
+    } else {
+      inputEl.focus();
       inputEl.dispatchEvent(
         new KeyboardEvent('keydown', {
           key: 'Enter',
@@ -584,8 +643,20 @@
           bubbles: true,
         })
       );
-    } else {
-      sendBtn.click();
+      await sleep(300);
+      const stillHasFullText = isTextFullyInserted(inputEl, promptText);
+      if (stillHasFullText && !isStopIndicatorVisible(selectors)) {
+        const err =
+          'Could not submit prompt: Send button remained disabled or unavailable (Gemini may still be busy).';
+        chrome.runtime.sendMessage({ type: 'content_error', error: err });
+        chrome.runtime.sendMessage({
+          type: 'stream_done',
+          id: promptMsg.id,
+          text: `Error: ${err}`,
+          done: true,
+        });
+        return;
+      }
     }
 
     observeResponseStream(promptMsg.id, selectors, previousCount);

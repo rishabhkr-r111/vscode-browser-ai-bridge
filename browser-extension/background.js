@@ -11,6 +11,8 @@ let currentConfig = {
   wsUrl: DEFAULT_WS_URL,
   authToken: '',
 };
+const pendingOutboundQueue = [];
+const MAX_PENDING_QUEUE = 20;
 
 function isLoopbackWsUrl(rawUrl) {
   try {
@@ -49,6 +51,52 @@ function sendWs(payload) {
     return true;
   }
   return false;
+}
+
+function enqueueOutbound(payload) {
+  if (payload.type === 'stream_chunk') {
+    const existingIdx = pendingOutboundQueue.findIndex(
+      (item) => item.type === 'stream_chunk' && item.id === payload.id
+    );
+    if (existingIdx >= 0) {
+      pendingOutboundQueue[existingIdx] = payload;
+      return;
+    }
+  }
+  if (payload.type === 'stream_done') {
+    for (let i = pendingOutboundQueue.length - 1; i >= 0; i--) {
+      if (pendingOutboundQueue[i].type === 'stream_chunk' && pendingOutboundQueue[i].id === payload.id) {
+        pendingOutboundQueue.splice(i, 1);
+      }
+    }
+  }
+  pendingOutboundQueue.push(payload);
+  while (pendingOutboundQueue.length > MAX_PENDING_QUEUE) {
+    const dropIdx = pendingOutboundQueue.findIndex((item) => item.type !== 'stream_done');
+    pendingOutboundQueue.splice(dropIdx >= 0 ? dropIdx : 0, 1);
+  }
+}
+
+function sendOrQueueWs(payload) {
+  if (isAuthenticated && sendWs(payload)) {
+    return true;
+  }
+  enqueueOutbound(payload);
+  connectWebSocket(false);
+  return false;
+}
+
+function flushPendingOutbound() {
+  if (!isAuthenticated) {
+    return;
+  }
+  while (pendingOutboundQueue.length > 0) {
+    const next = pendingOutboundQueue[0];
+    if (!sendWs(next)) {
+      break;
+    }
+    pendingOutboundQueue.shift();
+  }
 }
 
 async function pushStatusToVscode(errorOverride = null) {
@@ -153,6 +201,7 @@ async function connectWebSocket(forceReset = false) {
       reconnectAttempt = 0;
       lastError = null;
       await pushStatusToVscode(null);
+      flushPendingOutbound();
       return;
     }
 
@@ -219,7 +268,7 @@ async function forwardPromptToGeminiTab(promptMsg) {
 // Relay streaming updates from content.js back to VS Code & handle popup queries
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message.type === 'stream_chunk' || message.type === 'stream_done') {
-    sendWs(message);
+    sendOrQueueWs(message);
     sendResponse({ ok: true });
     return false;
   }
