@@ -10,7 +10,7 @@
 
 </div>
 
-A local WebSocket bridge that connects a **VS Code sidebar chat** directly to an open **Google Gemini** (`https://gemini.google.com/`) tab in Chrome or Edge—no API key required.
+A local WebSocket bridge that connects a **VS Code sidebar chat** directly to an open **Google Gemini** (`https://gemini.google.com/`) tab in Chrome or Edge - no API key required.
 
 It supports streaming responses, sending editor selections or whole-project context, and an agentic read/write tool loop that lets Gemini inspect your workspace and propose file edits with native VS Code diff previews.
 
