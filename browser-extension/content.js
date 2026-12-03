@@ -309,6 +309,96 @@
     return `\n\n${fence}${lang}\n${rawCode}\n${fence}\n\n`;
   }
 
+  const THOUGHT_SELECTORS = [
+    'model-thoughts',
+    'thought-progress-indicator',
+    'thoughts-header',
+    '.thoughts-container',
+    '.thoughts-wrapper',
+    '.thoughts-header',
+    '.thoughts-content',
+    '.thought-content',
+    '.thought-header',
+    '.thinking-container',
+    '.thinking-indicator',
+    '[data-test-id*="thought" i]'
+  ].join(', ');
+
+  const EXCLUDED_TAGS = new Set([
+    'button',
+    'svg',
+    'style',
+    'script',
+    'model-thoughts',
+    'thought-progress-indicator',
+    'thoughts-header',
+    'bard-avatar',
+    'message-actions',
+    'response-footer',
+    'tts-control',
+    'feedback-buttons',
+    'mat-progress-spinner',
+    'mat-progress-bar',
+    'lottie-animation'
+  ]);
+
+  const EXCLUDED_CLASS_FRAGMENTS = [
+    'code-block-decoration',
+    'thoughts-container',
+    'thoughts-wrapper',
+    'thoughts-header',
+    'thoughts-content',
+    'thought-header',
+    'thought-content',
+    'thinking-container',
+    'thinking-indicator',
+    'response-container-header',
+    'response-container-footer',
+    'response-footer',
+    'message-actions',
+    'cdk-visually-hidden',
+    'visually-hidden',
+    'sr-only'
+  ];
+
+  function isExcludedElement(node) {
+    const tag = node.tagName.toLowerCase();
+    if (EXCLUDED_TAGS.has(tag) || tag.includes('thought') || tag.includes('thinking')) {
+      return true;
+    }
+    if (
+      node.hasAttribute('hidden') ||
+      node.getAttribute('aria-hidden') === 'true' ||
+      (node.style && node.style.display === 'none')
+    ) {
+      return true;
+    }
+    const testId = (node.getAttribute('data-test-id') || '').toLowerCase();
+    if (testId.includes('thought') || testId.includes('thinking')) {
+      return true;
+    }
+    if (node.classList && node.classList.length > 0) {
+      for (const cls of node.classList) {
+        const lower = cls.toLowerCase();
+        if (EXCLUDED_CLASS_FRAGMENTS.some((frag) => lower === frag || lower.includes(frag))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function isInsideExcluded(el, boundaryNode) {
+    let cur = el;
+    while (cur && cur !== boundaryNode) {
+      if (cur.nodeType === Node.ELEMENT_NODE && isExcludedElement(cur)) {
+        return true;
+      }
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+
   function domToMarkdown(node) {
     if (!node) return '';
 
@@ -322,14 +412,7 @@
 
     const tag = node.tagName.toLowerCase();
 
-    if (
-      tag === 'button' ||
-      tag === 'svg' ||
-      tag === 'style' ||
-      tag === 'script' ||
-      node.classList.contains('code-block-decoration') ||
-      node.getAttribute('aria-hidden') === 'true'
-    ) {
+    if (isExcludedElement(node)) {
       return '';
     }
 
@@ -415,15 +498,94 @@
     }
   }
 
-  function getResponseContentElement(node) {
+  function queryFirstNonExcluded(node, selector) {
+    try {
+      const matches = Array.from(node.querySelectorAll(selector));
+      return matches.find((el) => !isInsideExcluded(el, node)) || null;
+    } catch {
+      return null;
+    }
+  }
+
+  function getResponseContentElement(node, allowRawFallback = false) {
     if (!node) return null;
-    return (
-      node.querySelector('message-content .markdown') ||
-      node.querySelector('.model-response-text') ||
-      node.querySelector('.markdown') ||
-      node.querySelector('message-content') ||
-      node
-    );
+
+    const candidates = [
+      'message-content .markdown',
+      'message-content',
+      '.model-response-text .markdown',
+      '.model-response-text',
+      '.markdown-main-panel',
+      '.markdown'
+    ];
+
+    for (const selector of candidates) {
+      const el = queryFirstNonExcluded(node, selector);
+      if (el) {
+        return el;
+      }
+    }
+
+    if (!allowRawFallback) {
+      const tag = node.tagName ? node.tagName.toLowerCase() : '';
+      if (tag === 'model-response' || tag === 'response-container') {
+        return null;
+      }
+      try {
+        if (node.querySelector(THOUGHT_SELECTORS)) {
+          return null;
+        }
+      } catch {
+        // Ignore selector error
+      }
+    }
+
+    return node;
+  }
+
+  function isResponseThinkingOrBusy(targetNode) {
+    if (!targetNode) return false;
+    if (targetNode.getAttribute('aria-busy') === 'true') {
+      return true;
+    }
+    try {
+      const busyEl = targetNode.querySelector(
+        '[aria-busy="true"], mat-progress-spinner, mat-progress-bar, .thinking-indicator, .avatar-spinner, lottie-animation'
+      );
+      if (busyEl && isVisible(busyEl)) {
+        return true;
+      }
+      const thoughtEl = targetNode.querySelector(THOUGHT_SELECTORS);
+      if (thoughtEl && isVisible(thoughtEl)) {
+        const contentEl = getResponseContentElement(targetNode, false);
+        const contentText = contentEl ? extractCleanMarkdown(contentEl) : '';
+        if (!contentText) {
+          return true;
+        }
+      }
+    } catch {
+      // Ignore selector error
+    }
+    return false;
+  }
+
+  function hasResponseCompletionActions(targetNode) {
+    if (!targetNode) return false;
+    try {
+      const actionSelectors = [
+        'message-actions',
+        '.response-footer',
+        '.response-container-footer',
+        'thumb-up-button',
+        'button[aria-label*="Good response" i]',
+        'button[aria-label*="Bad response" i]',
+        'button[data-test-id="copy-button"]'
+      ].join(', ');
+      const matches = Array.from(targetNode.querySelectorAll(actionSelectors));
+      return matches.some((el) => isVisible(el) && !el.closest('code-block'));
+    } catch {
+      return false;
+    }
   }
 
   function hasUnclosedToolJson(text) {
@@ -486,9 +648,10 @@
       });
     };
 
-    const getSettleDelay = () => {
+    const getSettleDelay = (targetNode) => {
       if (hasUnclosedToolJson(latestText)) return 5000;
-      return sawStopButton ? 650 : 2600;
+      if (hasResponseCompletionActions(targetNode)) return 650;
+      return sawStopButton ? 1600 : 3500;
     };
 
     const scheduleFinalize = (delayMs) => {
@@ -497,20 +660,31 @@
         activeSettleTimer = null;
         if (finished) return;
 
-        if (isStopIndicatorVisible(selectors)) {
+        const currentNodes = getResponseNodes(selectors);
+        const finalNode =
+          currentNodes.length > previousCount ? currentNodes[currentNodes.length - 1] : null;
+
+        if (isStopIndicatorVisible(selectors) || isResponseThinkingOrBusy(finalNode)) {
           sawStopButton = true;
           return;
         }
 
-        const currentNodes = getResponseNodes(selectors);
-        const finalNode =
-          currentNodes.length > previousCount ? currentNodes[currentNodes.length - 1] : null;
-        const finalContentEl = getResponseContentElement(finalNode);
+        const allowFallback = hasResponseCompletionActions(finalNode);
+        const finalContentEl = getResponseContentElement(finalNode, allowFallback);
         const finalText = finalContentEl ? extractCleanMarkdown(finalContentEl) : latestText;
 
         if (finalText && finalText !== latestText) {
           latestText = finalText;
-          scheduleFinalize(getSettleDelay());
+          if (latestText !== lastSentText) {
+            lastSentText = latestText;
+            chrome.runtime.sendMessage({
+              type: 'stream_chunk',
+              id: promptId,
+              text: latestText,
+              done: false,
+            });
+          }
+          scheduleFinalize(getSettleDelay(finalNode));
           return;
         }
 
@@ -521,7 +695,10 @@
     const evaluateState = () => {
       if (finished) return;
 
-      const stopVisible = isStopIndicatorVisible(selectors);
+      const nodes = getResponseNodes(selectors);
+      const targetNode = nodes.length > previousCount ? nodes[nodes.length - 1] : null;
+
+      const stopVisible = isStopIndicatorVisible(selectors) || isResponseThinkingOrBusy(targetNode);
       if (stopVisible) {
         sawStopButton = true;
         if (activeSettleTimer) {
@@ -530,12 +707,10 @@
         }
       }
 
-      const nodes = getResponseNodes(selectors);
-      const targetNode = nodes.length > previousCount ? nodes[nodes.length - 1] : null;
-
+      const allowFallback = !stopVisible && hasResponseCompletionActions(targetNode);
       let contentChanged = false;
       if (targetNode) {
-        const contentEl = getResponseContentElement(targetNode);
+        const contentEl = getResponseContentElement(targetNode, allowFallback);
         const extracted = contentEl ? extractCleanMarkdown(contentEl) : '';
         if (extracted && extracted !== latestText) {
           latestText = extracted;
@@ -568,7 +743,7 @@
       }
 
       if (latestText) {
-        scheduleFinalize(getSettleDelay());
+        scheduleFinalize(getSettleDelay(targetNode));
       }
     };
 
@@ -588,8 +763,13 @@
     }, 400);
 
     activeSafetyTimer = setTimeout(() => {
-      finalize(latestText);
-    }, 180000);
+      const currentNodes = getResponseNodes(selectors);
+      const finalNode =
+        currentNodes.length > previousCount ? currentNodes[currentNodes.length - 1] : null;
+      const fallbackEl = getResponseContentElement(finalNode, true);
+      const fallbackText = fallbackEl ? extractCleanMarkdown(fallbackEl) : latestText;
+      finalize(fallbackText || latestText);
+    }, 240000);
   }
 
   async function handleInjectPrompt(promptMsg) {

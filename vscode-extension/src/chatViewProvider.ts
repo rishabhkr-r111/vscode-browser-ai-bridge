@@ -162,7 +162,7 @@ export class ChatViewProvider implements vscode.WebviewViewProvider, vscode.Disp
     }
   }
 
-  private armResponseWatchdog(promptId: string, timeoutMs = 150000): void {
+  private armResponseWatchdog(promptId: string, timeoutMs = 240000): void {
     this.clearResponseWatchdog();
     this.activePromptId = promptId;
     this.responseWatchdogTimer = setTimeout(() => {

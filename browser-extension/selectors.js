@@ -32,9 +32,13 @@ const DEFAULT_GEMINI_SELECTORS = Object.freeze({
   stopButton: [
     'button[aria-label="Stop response"]',
     'button[aria-label*="Stop" i]',
+    'button[aria-label*="Cancel" i]',
     'button.send-button.stop',
     'button.stop-button',
+    'button.stop',
     'mat-icon[fonticon="stop"]',
+    'mat-icon[data-mat-icon-name="stop"]',
+    '.blue-circle.stop-icon',
     '.stop-icon'
   ].join(', ')
 });
